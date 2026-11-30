@@ -74,3 +74,11 @@ export const GARANTIAS = [
 ];
 
 export const percentual = (n) => `${Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
+
+// Quando vence a cobrança e quando sai o repasse (mesmas opções do Unilocweb).
+export const REFERENCIAS_COBRANCA = [["apos_periodo", "Após o período"], ["no_periodo", "Durante o período"], ["antes_periodo", "Antes do período"]];
+export const REFERENCIAS_REPASSE = [["dias_uteis_recebimento", "Dias úteis após o recebimento"], ["apos_periodo", "Dia fixo após o período"], ["no_periodo", "Dia fixo durante o período"], ["antes_periodo", "Dia fixo antes do período"]];
+
+// Dinheiro com centavos (o `reais` de comum.jsx arredonda para o real inteiro,
+// o que serve para preço de imóvel, mas não para aluguel, parcela e repasse).
+export const reais = (n) => (n == null ? "—" : Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 }));

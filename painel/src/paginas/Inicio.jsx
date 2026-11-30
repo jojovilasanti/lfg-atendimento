@@ -42,16 +42,44 @@ function duracao(segundos) {
   return `${Math.floor(total / 3600)} h${minutos ? ` ${String(minutos).padStart(2, "0")} min` : ""}`;
 }
 
-// O administrativo não acompanha atendimentos: o Início dele tem só os atalhos
-// do trabalho dele (a agenda de visitas entra aqui quando estiver pronta).
-const ATALHOS_ADMINISTRATIVO = [
-  ["imoveis", "Imóveis", "Estoque, cadastro e fotos dos imóveis"],
-  ["plantao", "Plantão", "Quem está de plantão e a fila do rodízio"],
-  ["configuracoes", "Configurações", "Empresa, regras do plantão e equipe"],
-];
+// O administrativo não acompanha atendimentos: o Início dele são atalhos grandes
+// para o que ele mais usa. Cada um escolhe e ordena os seus (fica no cadastro
+// dele, corretores.atalhos_inicio, e vale em qualquer aparelho).
+const ATALHOS_PADRAO = ["imoveis", "locacao", "agenda", "cobrancas"];
 
-function InicioAdministrativo({ ir }) {
-  const { eu } = useSessao();
+function InicioAdministrativo({ ir, telas }) {
+  const { eu, recarregar } = useSessao();
+  const disponiveis = telas.filter(([id]) => id !== "inicio");
+  const porId = new Map(disponiveis.map((t) => [t[0], t]));
+  const escolhidos = (eu.atalhos_inicio?.length ? eu.atalhos_inicio : ATALHOS_PADRAO).filter((id) => porId.has(id));
+  const [editando, setEditando] = useState(null); // lista de ids enquanto personaliza
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+
+  const marcar = (id, marcado) => setEditando((l) => (marcado ? [...l, id] : l.filter((x) => x !== id)));
+  const mover = (id, passo) => setEditando((l) => {
+    const i = l.indexOf(id);
+    const j = i + passo;
+    if (i < 0 || j < 0 || j >= l.length) return l;
+    const nova = [...l];
+    [nova[i], nova[j]] = [nova[j], nova[i]];
+    return nova;
+  });
+  async function salvar(lista) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      exigir(await supabase.rpc("salvar_meus_atalhos", { p_atalhos: lista }));
+      setEditando(null);
+      recarregar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const icone = (t) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{t[3]}</svg>;
+
   return (
     <section className="vista" aria-labelledby="t-inicio">
       <div className="cabeca-vista">
@@ -59,22 +87,62 @@ function InicioAdministrativo({ ir }) {
           <h2 id="t-inicio">Olá, {eu.nome.split(" ")[0]}</h2>
           <p>Por onde você quer começar?</p>
         </div>
+        {!editando && <button type="button" className="botao secundario" onClick={() => setEditando(escolhidos)}>Personalizar atalhos</button>}
       </div>
-      <div className="cartoes-imoveis">
-        {ATALHOS_ADMINISTRATIVO.map(([id, titulo, texto]) => (
-          <button key={id} type="button" className="painel atalho-inicio" onClick={() => ir(id)}>
-            <b>{titulo}</b>
-            <span className="mudo">{texto}</span>
-          </button>
-        ))}
-      </div>
+      {editando ? (
+        <div className="painel personalizar-atalhos">
+          <h3>Seus atalhos</h3>
+          <p className="mudo pequeno" style={{ margin: 0 }}>Marque as telas que quer no Início e use as setas para mudar a ordem.</p>
+          <ul className="lista-atalhos">
+            {[...editando, ...disponiveis.map((t) => t[0]).filter((id) => !editando.includes(id))].map((id) => {
+              const t = porId.get(id);
+              const marcado = editando.includes(id);
+              const pos = editando.indexOf(id);
+              return (
+                <li key={id} className={marcado ? "marcado" : ""}>
+                  <label>
+                    <input type="checkbox" checked={marcado} onChange={(e) => marcar(id, e.target.checked)} />
+                    {icone(t)}
+                    <span><b>{t[1]}</b><small className="mudo">{t[2]}</small></span>
+                  </label>
+                  {marcado && (
+                    <span className="ordem">
+                      <button type="button" className="botao secundario pequeno" disabled={pos === 0} onClick={() => mover(id, -1)} aria-label={`Subir ${t[1]}`}>↑</button>
+                      <button type="button" className="botao secundario pequeno" disabled={pos === editando.length - 1} onClick={() => mover(id, 1)} aria-label={`Descer ${t[1]}`}>↓</button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <Erro mensagem={erro} />
+          <div className="atalhos" style={{ justifyContent: "flex-end" }}>
+            <button type="button" className="botao secundario" style={{ marginRight: "auto" }} disabled={ocupado} onClick={() => salvar([])}>Voltar ao padrão</button>
+            <button type="button" className="botao secundario" disabled={ocupado} onClick={() => setEditando(null)}>Cancelar</button>
+            <button type="button" className="botao" disabled={ocupado || !editando.length} onClick={() => salvar(editando)}>{ocupado ? "Salvando…" : "Salvar"}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="atalhos-inicio entra-lista">
+          {escolhidos.map((id) => {
+            const t = porId.get(id);
+            return (
+              <button key={id} type="button" className="painel atalho-inicio" onClick={() => ir(id)}>
+                <span className="icone-atalho">{icone(t)}</span>
+                <b>{t[1]}</b>
+                <span className="mudo">{t[2]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
 
 export default function Inicio(props) {
   const { eu } = useSessao();
-  return eu.papel === "administrativo" ? <InicioAdministrativo ir={props.ir} /> : <InicioDaEquipe {...props} />;
+  return eu.papel === "administrativo" ? <InicioAdministrativo ir={props.ir} telas={props.telas ?? []} /> : <InicioDaEquipe {...props} />;
 }
 
 function InicioDaEquipe({ abrirLead, ir }) {

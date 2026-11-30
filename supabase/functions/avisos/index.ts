@@ -401,13 +401,13 @@ async function avisarDemanda(demandaId: string, pessoas: string[]): Promise<Resp
     await banco.from("demandas").select("id, titulo, prazo, status, responsavel_id, criador:corretores!demandas_criada_por_fkey(nome)").eq("id", demandaId).maybeSingle(),
     "ler demanda",
   ) as { id: string; titulo: string; prazo: string; status: string; responsavel_id: string; criador: { nome: string } | null } | null;
-  if (!demanda || demanda.status === "concluida") return json({ ok: false, motivo: "demanda inexistente ou concluída" });
+  if (!demanda || demanda.status === "concluida" || demanda.status === "cancelada") return json({ ok: false, motivo: "demanda inexistente ou concluída" });
   const quando = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Campo_Grande", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(demanda.prazo));
   const quem = demanda.criador?.nome?.split(" ")[0];
   const entregues = await notificar(pessoas, {
     titulo: pessoas.length === 1 && pessoas[0] === demanda.responsavel_id ? "Nova demanda para você" : "Você foi incluído numa demanda",
     texto: resumir(`${demanda.titulo} · prazo ${quando}${quem ? ` · por ${quem}` : ""}`, 180),
-    url: "/#demandas",
+    url: "/#agenda",
     tag: `demanda-${demanda.id}`,
   }).catch(() => 0);
   return json({ ok: true, entregues });

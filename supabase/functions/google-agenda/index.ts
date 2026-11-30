@@ -115,23 +115,26 @@ async function chamarAgenda(conexao: Conexao, metodo: string, caminho: string, c
 // --- Demandas e visitas viram eventos ----------------------------------------
 
 const somarMinutos = (iso: string, minutos: number) => new Date(new Date(iso).getTime() + minutos * 60_000).toISOString();
-const STATUS: Record<string, string> = { pendente: "Pendente", em_andamento: "Em andamento", concluida: "Concluída" };
+const STATUS: Record<string, string> = { pendente: "Pendente", em_andamento: "Em andamento", concluida: "Concluída", cancelada: "Cancelada" };
+// Tipos de item da Agenda guardados em "demandas" (a visita e a captação ficam em "visitas").
+const ICONE_DO_TIPO: Record<string, string> = { demanda: "📋", ligacao: "📞", reuniao: "👥", vistoria: "🔍", assinatura: "✍️" };
 
 type Desejado = { corretor_id: string; evento: Record<string, unknown> };
 
 async function eventosDesejados(origem: string, id: string): Promise<Desejado[]> {
   if (origem === "demanda") {
-    const { data: d } = await banco.from("demandas").select("id, titulo, descricao, responsavel_id, prazo, status, demanda_participantes(corretor_id)").eq("id", id).maybeSingle();
-    if (!d) return [];
+    const { data: d } = await banco.from("demandas").select("id, tipo, duracao_minutos, titulo, descricao, responsavel_id, prazo, status, demanda_participantes(corretor_id)").eq("id", id).maybeSingle();
+    // Cancelada sai do Google Agenda de todos.
+    if (!d || d.status === "cancelada") return [];
     // O mesmo evento vai para o responsável e para cada participante.
     const pessoas = [...new Set([d.responsavel_id, ...((d.demanda_participantes ?? []) as { corretor_id: string }[]).map((p) => p.corretor_id)])];
     return pessoas.map((corretor_id) => ({
       corretor_id,
       evento: {
-        summary: `${d.status === "concluida" ? "✅ " : "📋 "}${d.titulo}`,
-        description: [d.descricao, `Status: ${STATUS[d.status] ?? d.status}`, `Demandas no painel: ${PAINEL}/#demandas`].filter(Boolean).join("\n\n"),
+        summary: `${d.status === "concluida" ? "✅" : ICONE_DO_TIPO[d.tipo] ?? "📋"} ${d.titulo}`,
+        description: [d.descricao, `Status: ${STATUS[d.status] ?? d.status}`, `Agenda no painel: ${PAINEL}/#agenda`].filter(Boolean).join("\n\n"),
         start: { dateTime: d.prazo, timeZone: FUSO },
-        end: { dateTime: somarMinutos(d.prazo, 30), timeZone: FUSO },
+        end: { dateTime: somarMinutos(d.prazo, d.duracao_minutos ?? 30), timeZone: FUSO },
         extendedProperties: { private: { lfg: `demanda:${d.id}` } },
       },
     }));

@@ -4,11 +4,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Segmento from "../base/Segmento.jsx";
 import { useAviso } from "../base/Avisos.jsx";
-import { Carregando, dataHora, Erro, nomeTipo, reais, useCarregar } from "../comum.jsx";
+import { Carregando, dataHora, Erro, nomeTipo, useCarregar } from "../comum.jsx";
 import { Janela } from "../crm.jsx";
 import { useSessao } from "../sessao.jsx";
 import { exigir, mensagemDeErro, supabase } from "../supabase.js";
-import { formatarDocumento, percentual } from "../locacao.js";
+import { formatarDocumento, percentual, REFERENCIAS_COBRANCA, REFERENCIAS_REPASSE, reais } from "../locacao.js";
+import DocumentosContrato from "./DocumentosContrato.jsx";
 import { EscolherPessoa } from "./Pessoas.jsx";
 
 const SITUACOES = {
@@ -134,9 +135,9 @@ function camposDoContrato(c, padroes) {
     preferencia_pagamento: v("preferencia_pagamento", "indiferente"), desconto_pontualidade: v("desconto_pontualidade", p.desconto_pontualidade ?? 0),
     finalidade: v("finalidade", "residencial"), valor_inicial: v("valor_inicial"), indice: v("indice", p.indice ?? "IGP-M"), indice_fixo: v("indice_fixo"),
     controle: v("controle"), garantia_aluguel: Boolean(c?.garantia_aluguel), garantia_aluguel_meses: v("garantia_aluguel_meses"),
-    inicio: v("inicio"), prazo_meses: v("prazo_meses", p.prazo_meses ?? 36), reajuste_meses: v("reajuste_meses", p.reajuste_meses ?? 12),
-    dia_inicio_periodo: v("dia_inicio_periodo"), dia_cobranca: v("dia_cobranca", p.dia_cobranca ?? 2), cobranca_referencia: v("cobranca_referencia", p.cobranca_referencia ?? "apos_periodo"),
-    dia_repasse: v("dia_repasse", p.dia_repasse ?? 5), repasse_referencia: v("repasse_referencia", p.repasse_referencia ?? "apos_periodo"),
+    inicio: v("inicio"), prazo_meses: v("prazo_meses", p.prazo_meses ?? 30), reajuste_meses: v("reajuste_meses", p.reajuste_meses ?? 12),
+    dia_inicio_periodo: v("dia_inicio_periodo", p.dia_inicio_periodo ?? 1), dia_cobranca: v("dia_cobranca", p.dia_cobranca ?? 5), cobranca_referencia: v("cobranca_referencia", p.cobranca_referencia ?? "apos_periodo"),
+    dia_repasse: v("dia_repasse", p.dia_repasse ?? 5), repasse_referencia: v("repasse_referencia", p.repasse_referencia ?? "dias_uteis_recebimento"),
     taxa_administracao: v("taxa_administracao", p.taxa_administracao ?? ""), taxa_base: v("taxa_base", p.taxa_base ?? "percentual_aluguel"),
     taxa_proporcional: c ? Boolean(c.taxa_proporcional) : true, taxa_intermediacao: v("taxa_intermediacao", p.taxa_intermediacao ?? ""),
     multa_percentual: v("multa_percentual", p.multa_percentual ?? 10), multa_forma: v("multa_forma", p.multa_forma ?? "integral"), multa_base: v("multa_base", p.multa_base ?? "total"),
@@ -147,13 +148,14 @@ function camposDoContrato(c, padroes) {
     unidade_id: v("unidade_id"), liberado_lancamentos: c ? Boolean(c.liberado_lancamentos) : true, fora_do_lote: Boolean(c?.fora_do_lote), contrato_parcial: Boolean(c?.contrato_parcial),
     movimentacao_desde: v("movimentacao_desde"), movimentacao_proporcional: Boolean(c?.movimentacao_proporcional), ultimo_reajuste_em: v("ultimo_reajuste_em"),
     valor_vigente: v("valor_vigente"), meses_para_reajuste: v("meses_para_reajuste"), multa_rescisoria_alugueis: v("multa_rescisoria_alugueis", p.multa_rescisoria_alugueis ?? 3),
-    observacoes: v("observacoes"),
+    observacoes: v("observacoes"), lead_id: v("lead_id"),
   };
 }
 
 const SECOES = [
   ["c-imovel", "Imóvel"], ["c-locatarios", "Locatários"], ["c-dados", "Dados do contrato"], ["c-periodos", "Períodos"], ["c-taxa", "Taxa administrativa"],
   ["c-atraso", "Multa e juros"], ["c-irrf", "Imposto de renda"], ["c-garantia", "Garantia"], ["c-adicionais", "Adicionais"], ["c-movimentacao", "Início da movimentação"], ["c-demonstrativo", "Demonstrativo"],
+  ["c-documentos", "Documentos"],
 ];
 
 function FichaContrato({ id, voltar, ir }) {
@@ -161,17 +163,22 @@ function FichaContrato({ id, voltar, ir }) {
   const { versao, recarregar } = useSessao();
   const [idAtual, setIdAtual] = useState(id);
   const { dados, erro } = useCarregar(async () => {
-    const [rContrato, rPartes, rPadroes, rEquipe, rUnidades, rImoveis] = await Promise.all([
+    // "#contratos/novo?lead=<id>": contrato gerado a partir de um lead fechado.
+    const leadDoEndereco = !idAtual ? new URLSearchParams(location.hash.split("?")[1] ?? "").get("lead") : null;
+    const [rContrato, rPartes, rPadroes, rEquipe, rUnidades, rImoveis, rLead] = await Promise.all([
       idAtual ? supabase.from("contratos").select("*").eq("id", idAtual).maybeSingle() : { data: null, error: null },
       idAtual ? supabase.from("contrato_partes").select("pessoa_id, papel, percentual, ordem, pessoas!contrato_partes_pessoa_id_fkey(id, nome, documento, cadastro_completo)").eq("contrato_id", idAtual).order("ordem") : { data: [], error: null },
       supabase.from("configuracoes").select("valor").eq("chave", "locacao_padroes").maybeSingle(),
       supabase.from("corretores").select("id, nome, papel").eq("ativo", true).order("nome"),
       supabase.from("locacao_unidades").select("id, nome, ativa").order("nome"),
       supabase.from("imoveis_locacao").select("imovel_codigo, imoveis(referencia, tipo, endereco, numero, bairro, valor_locacao), imovel_locadores(percentual, pessoas!imovel_locadores_pessoa_id_fkey(nome))"),
+      leadDoEndereco ? supabase.from("leads").select("id, nome, imovel_codigo, valor_negocio").eq("id", leadDoEndereco).maybeSingle() : { data: null, error: null },
     ]);
     const contrato = exigir(rContrato);
     if (idAtual && !contrato) throw new Error("Contrato não encontrado.");
-    return { contrato, partes: exigir(rPartes), padroes: exigir(rPadroes)?.valor ?? {}, supervisores: exigir(rEquipe), unidades: exigir(rUnidades), imoveis: exigir(rImoveis) };
+    const leadId = contrato?.lead_id ?? leadDoEndereco;
+    const lead = rLead.data ?? (leadId ? exigir(await supabase.from("leads").select("id, nome, imovel_codigo, valor_negocio").eq("id", leadId).maybeSingle()) : null);
+    return { contrato, partes: exigir(rPartes), padroes: exigir(rPadroes)?.valor ?? {}, supervisores: exigir(rEquipe), unidades: exigir(rUnidades), imoveis: exigir(rImoveis), lead };
   }, [idAtual, versao]);
 
   const [campos, setCampos] = useState(null);
@@ -184,7 +191,17 @@ function FichaContrato({ id, voltar, ir }) {
 
   useEffect(() => {
     if (!dados) return;
-    setCampos(camposDoContrato(dados.contrato, dados.padroes));
+    const novos = camposDoContrato(dados.contrato, dados.padroes);
+    if (!dados.contrato && dados.lead) {
+      // Contrato novo vindo do lead: imóvel (se já é administrado), valor e o vínculo.
+      const l = dados.lead;
+      const adm = dados.imoveis.find((x) => x.imovel_codigo === l.imovel_codigo);
+      novos.lead_id = l.id;
+      novos.titulo_rascunho = `Lead: ${l.nome ?? "cliente sem nome"}`;
+      if (adm) novos.imovel_codigo = adm.imovel_codigo;
+      novos.valor_inicial = String(l.valor_negocio ?? adm?.imoveis?.valor_locacao ?? "");
+    }
+    setCampos(novos);
     const pessoa = (p) => p.pessoas;
     setLocatarios(dados.partes.filter((p) => p.papel === "locatario").map(pessoa));
     setFiadores(dados.partes.filter((p) => p.papel === "fiador").map(pessoa));
@@ -279,13 +296,34 @@ function FichaContrato({ id, voltar, ir }) {
           <h2 id="t-contrato">{c?.numero ? `Contrato nº ${c.numero}` : idAtual ? "Rascunho de contrato" : "Novo contrato"}</h2>
           <p><span className={`etiqueta ${corSit}`}>{nomeSit}</span>{c?.ativado_em ? ` · ativado em ${dataHora(c.ativado_em)}` : ""}{c?.termino ? ` · termina em ${dataCurta(c.termino)} · próximo reajuste ${dataCurta(c.proximo_reajuste)}` : ""}</p>
         </div>
-        {c?.situacao === "rascunho" && <button type="button" className="botao secundario pequeno" onClick={excluir}>Excluir rascunho</button>}
+        <div className="acoes-contrato" role="toolbar" aria-label="Ações do contrato">
+          {dados.lead && <a className="botao secundario pequeno" href={`#leads/${dados.lead.id}`}>Lead de origem</a>}
+          {campos?.imovel_codigo && <a className="botao secundario pequeno" href={`#administrados/${encodeURIComponent(campos.imovel_codigo)}`}>Imóvel administrado</a>}
+          {ativo && <a className="botao secundario pequeno" href={`#cobrancas?contrato=${idAtual}`}>Cobranças</a>}
+          {ativo && <a className="botao secundario pequeno" href={`#repasses?contrato=${idAtual}`}>Repasses</a>}
+          {idAtual && <a className="botao secundario pequeno" href={`#vistorias?contrato=${idAtual}`}>Vistorias</a>}
+          {ativo && <a className="botao secundario pequeno" href={`#rescisoes/novo?contrato=${idAtual}`}>Rescindir</a>}
+          {ativo && <a className="botao secundario pequeno" href={`#lancamentos?contrato=${idAtual}`}>Lançamentos</a>}
+          {ativo && <a className="botao secundario pequeno" href={`#lancamentos/novo?contrato=${idAtual}`}>Novo lançamento</a>}
+          {idAtual && <button type="button" className="botao secundario pequeno" onClick={() => document.getElementById("c-documentos")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Documentos</button>}
+          {idAtual && <button type="button" className="botao secundario pequeno" onClick={() => window.print()}>Imprimir ficha</button>}
+          {c?.situacao === "rascunho" && <button type="button" className="botao secundario pequeno" onClick={excluir}>Excluir rascunho</button>}
+        </div>
       </div>
+      {dados.lead && !c?.situacao?.match(/ativo|rescindido|encerrado/) && (
+        <p className="aviso-locacao">
+          Gerado a partir do lead <b>{dados.lead.nome ?? "cliente sem nome"}</b>.
+          {dados.lead.imovel_codigo && !dados.imoveis.some((x) => x.imovel_codigo === dados.lead.imovel_codigo)
+            ? ` O imóvel do lead (${dados.lead.imovel_codigo}) ainda não está em Imóveis administrados: cadastre lá com os locadores e depois escolha aqui.`
+            : ""}
+          {" "}Informe o locatário pela tela Pessoas (com CPF/CNPJ).
+        </p>
+      )}
       {ativo && <p className="aviso-locacao">Contrato ativo: imóvel, início, prazo, dias e valores ficam travados. Eles mudam por reajuste, aditamento ou rescisão (próximas etapas).</p>}
 
       <form className="ficha-locacao" onSubmit={(e) => e.preventDefault()}>
         <nav className="ficha-locacao-menu" aria-label="Partes do contrato">
-          {SECOES.map(([alvo, nome]) => (
+          {SECOES.filter(([alvo]) => alvo !== "c-documentos" || idAtual).map(([alvo, nome]) => (
             <a key={alvo} href={`#${alvo}`} onClick={(e) => { e.preventDefault(); document.getElementById(alvo)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{nome}</a>
           ))}
         </nav>
@@ -353,18 +391,20 @@ function FichaContrato({ id, voltar, ir }) {
               {caixa("dia_inicio_periodo", "Dia do início do período", { type: "number", min: 1, max: 31, travaAtivo: true, placeholder: campos.inicio ? String(Number(campos.inicio.slice(8))) : "" })}
               <label className="campo">Dia da cobrança do locatário
                 <span className="campo-par">
-                  <input type="number" min={1} max={31} value={campos.dia_cobranca} onChange={mudar("dia_cobranca")} disabled={travado} />
-                  <select value={campos.cobranca_referencia} onChange={mudar("cobranca_referencia")} disabled={travado}><option value="apos_periodo">Após o período</option><option value="no_periodo">No período</option></select>
+                  <select value={campos.dia_cobranca} onChange={mudar("dia_cobranca")} disabled={travado} aria-label="Dia da cobrança">
+                    {[...new Set(["5", "10", campos.dia_cobranca].filter(Boolean))].map((d) => <option key={d} value={d}>Dia {d.padStart(2, "0")}</option>)}
+                  </select>
+                  <select value={campos.cobranca_referencia} onChange={mudar("cobranca_referencia")} disabled={travado} aria-label="Quando vence">{REFERENCIAS_COBRANCA.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
                 </span>
               </label>
-              <label className="campo">Dia do repasse ao locador
+              <label className="campo">{campos.repasse_referencia === "dias_uteis_recebimento" ? "Repasse ao locador (dias úteis)" : "Dia do repasse ao locador"}
                 <span className="campo-par">
-                  <input type="number" min={1} max={31} value={campos.dia_repasse} onChange={mudar("dia_repasse")} disabled={travado} />
-                  <select value={campos.repasse_referencia} onChange={mudar("repasse_referencia")} disabled={travado}><option value="apos_periodo">Após o período</option><option value="no_periodo">No período</option></select>
+                  <input type="number" min={1} max={31} value={campos.dia_repasse} onChange={mudar("dia_repasse")} disabled={travado} aria-label="Dia ou dias úteis do repasse" />
+                  <select value={campos.repasse_referencia} onChange={mudar("repasse_referencia")} disabled={travado} aria-label="Quando repassa">{REFERENCIAS_REPASSE.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
                 </span>
               </label>
             </div>
-            <p className="mudo pequeno" style={{ margin: 0 }}>Dia do início do período: ex. 25 = de 25/01 a 24/02. "Após o período" vence no dia escolhido depois que o período termina; "No período", dentro dele.</p>
+            <p className="mudo pequeno" style={{ margin: 0 }}>A LFG usa o período pelo mês (dia 1), vencimento no dia 05 ou 10 após o período e repasse 5 dias úteis após o recebimento (sem sábados, domingos e feriados). Na simulação, o repasse conta a partir do vencimento; de verdade, conta do dia em que o pagamento entrou.</p>
           </fieldset>
 
           <fieldset className="painel formulario" id="c-taxa">
@@ -475,6 +515,13 @@ function FichaContrato({ id, voltar, ir }) {
             <Demonstrativo simulacao={simulacao} />
           </div>
 
+          {idAtual && (
+            <div className="painel" id="c-documentos">
+              <h3 style={{ marginTop: 0 }}>Documentos</h3>
+              <DocumentosContrato contratoId={idAtual} />
+            </div>
+          )}
+
           <Erro mensagem={erroSalvar} />
           {!fechado && (
             <div className="barra-salvar">
@@ -561,7 +608,7 @@ function Demonstrativo({ simulacao }) {
   return (
     <div className="tabela-caixa demonstrativo">
       <table>
-        <thead><tr><th>Nº</th><th>Período</th><th>Vencimento da cobrança</th><th>Repasse</th><th>Aluguel</th></tr></thead>
+        <thead><tr><th>Nº</th><th>Período</th><th>Vencimento da cobrança</th><th>Repasse (previsto)</th><th>Aluguel</th></tr></thead>
         <tbody>
           {simulacao.periodos.map((p) => (
             <tr key={p.numero} className={p.anterior_a_movimentacao ? "anterior" : ""}>

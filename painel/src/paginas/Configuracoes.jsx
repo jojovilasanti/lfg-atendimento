@@ -9,21 +9,26 @@ import { GradeDaAgenda } from "./Agenda.jsx";
 import CampanhasDaThais from "./CampanhasDaThais.jsx";
 import Perfil, { iniciais } from "./Perfil.jsx";
 
-// [id, nome, descrição curta, grupo]
+// [id, nome, descrição curta, grupo, perfis que abrem a aba]
+// O administrativo fica só com Minha conta e Agenda de visitas; o banco também
+// recusa o resto (perfil_administrativo_restrito).
+const SO_GESTOR = ["gestor"];
+const GESTAO = ["gestor", "administrativo"];
 const ABAS = [
-  ["geral", "Configurações gerais", "Empresa, horário, marca d’água e chave da API", "Empresa"],
-  ["conta", "Minha conta", "Seus dados, Google Agenda, sua página e senha", "Empresa"],
-  ["regras", "Regras do plantão", "Rodízio, horários e follow-up", "Atendimento"],
-  ["agenda", "Agenda de visitas", "Grade de horários das visitas", "Atendimento"],
-  ["campanhas", "Campanhas da Thais", "O que a IA sabe de cada campanha", "Atendimento"],
-  ["equipe", "Equipe e acessos", "Quem entra no painel e o perfil", "Equipe"],
-  ["integracoes", "Integrações", "WhatsApp, IA, Univen e o que está ligado", "Equipe"],
+  ["geral", "Configurações gerais", "Empresa, horário, marca d’água e chave da API", "Empresa", SO_GESTOR],
+  ["conta", "Minha conta", "Seus dados, Google Agenda, sua página e senha", "Empresa", GESTAO],
+  ["regras", "Regras do plantão", "Rodízio, horários e follow-up", "Atendimento", SO_GESTOR],
+  ["agenda", "Agenda de visitas", "Grade de horários das visitas", "Atendimento", GESTAO],
+  ["campanhas", "Campanhas da Thais", "O que a IA sabe de cada campanha", "Atendimento", SO_GESTOR],
+  ["equipe", "Equipe e acessos", "Quem entra no painel e o perfil", "Equipe", SO_GESTOR],
+  ["integracoes", "Integrações", "WhatsApp, IA, Univen e o que está ligado", "Equipe", SO_GESTOR],
 ];
+const abasDo = (papel) => ABAS.filter(([, , , , perfis]) => perfis.includes(papel));
 const GRUPOS_DAS_ABAS = ["Empresa", "Atendimento", "Equipe"];
 // A aba fica no endereço (#configuracoes/regras) para dar para mandar o link direto.
-const abaDoEndereco = () => {
+const abaDoEndereco = (papel) => {
   const [vista, aba] = location.hash.slice(1).split("/");
-  return vista === "configuracoes" && ABAS.some(([id]) => id === aba) ? aba : null;
+  return vista === "configuracoes" && abasDo(papel).some(([id]) => id === aba) ? aba : null;
 };
 
 // Campos que a IA sabe conferir antes de passar o lead (ver agente.ts).
@@ -38,20 +43,24 @@ const PERGUNTAS = [
 ];
 
 export default function Configuracoes() {
+  const { eu } = useSessao();
+  const abas = abasDo(eu.papel);
   // Volta do Google Agenda (?google=...): abre direto em Minha conta, onde fica a conexão.
-  const [aba, setAbaAgora] = useState(() => (new URLSearchParams(location.search).get("google") ? "conta" : abaDoEndereco() ?? "geral"));
+  const [aba, setAbaAgora] = useState(() => (new URLSearchParams(location.search).get("google") ? "conta" : abaDoEndereco(eu.papel) ?? abas[0][0]));
+  // Aba fora do perfil (endereço digitado) cai na primeira que a pessoa pode abrir.
+  const atual = abas.some(([id]) => id === aba) ? aba : abas[0][0];
   const setAba = (id) => {
     setAbaAgora(id);
     history.replaceState(null, "", `#configuracoes/${id}`);
   };
   useEffect(() => {
     const aoMudar = () => {
-      const doEndereco = abaDoEndereco();
+      const doEndereco = abaDoEndereco(eu.papel);
       if (doEndereco) setAbaAgora(doEndereco);
     };
     window.addEventListener("hashchange", aoMudar);
     return () => window.removeEventListener("hashchange", aoMudar);
-  }, []);
+  }, [eu.papel]);
   // No celular o menu vira uma faixa que rola de lado: a parte aberta fica à vista.
   useEffect(() => {
     const menu = document.querySelector(".config-menu");
@@ -70,11 +79,11 @@ export default function Configuracoes() {
       </div>
       <div className="config-estrutura">
         <nav className="config-menu" aria-label="Partes das configurações">
-          {GRUPOS_DAS_ABAS.map((grupo) => (
+          {GRUPOS_DAS_ABAS.filter((grupo) => abas.some(([, , , g]) => g === grupo)).map((grupo) => (
             <div key={grupo} className="config-grupo" role="group" aria-label={grupo}>
               <span className="config-grupo-titulo" aria-hidden="true">{grupo}</span>
-              {ABAS.filter(([, , , g]) => g === grupo).map(([id, nome, descricao]) => (
-                <button key={id} type="button" aria-current={aba === id ? "page" : undefined} onClick={() => setAba(id)}>
+              {abas.filter(([, , , g]) => g === grupo).map(([id, nome, descricao]) => (
+                <button key={id} type="button" aria-current={atual === id ? "page" : undefined} onClick={() => setAba(id)}>
                   <b>{nome}</b>
                   <small>{descricao}</small>
                 </button>
@@ -82,14 +91,14 @@ export default function Configuracoes() {
             </div>
           ))}
         </nav>
-        <div className="config-conteudo">
-          {aba === "geral" && <ConfigGerais />}
-          {aba === "regras" && <div className="formulario"><Regras /><HorariosDistribuicao /><FollowupThais /><FollowupComCorretor /><RegrasRodizio /></div>}
-          {aba === "agenda" && <GradeDaAgenda />}
-          {aba === "campanhas" && <CampanhasDaThais />}
-          {aba === "equipe" && <Equipe />}
-          {aba === "integracoes" && <Integracoes />}
-          {aba === "conta" && <Perfil embutido />}
+        <div className="config-conteudo" key={atual}>
+          {atual === "geral" && <ConfigGerais />}
+          {atual === "regras" && <div className="formulario"><Regras /><HorariosDistribuicao /><FollowupThais /><FollowupComCorretor /><RegrasRodizio /></div>}
+          {atual === "agenda" && <GradeDaAgenda />}
+          {atual === "campanhas" && <CampanhasDaThais />}
+          {atual === "equipe" && <Equipe />}
+          {atual === "integracoes" && <Integracoes />}
+          {atual === "conta" && <Perfil embutido />}
         </div>
       </div>
     </section>
