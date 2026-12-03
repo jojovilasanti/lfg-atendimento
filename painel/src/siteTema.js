@@ -37,12 +37,12 @@ export const SECOES_PADRAO = [
 
 export const NOME_DA_SECAO = {
   destaques: ["Imóveis em destaque", "Os imóveis escolhidos abaixo, completados com os mais recentes com boas fotos"],
-  empreendimentos: ["Empreendimentos", "O primeiro empreendimento ativo numa faixa larga com foto, e até mais 3 em cartões (cadastro em Empreendimentos)"],
+  empreendimentos: ["Empreendimentos", "Até 6 empreendimentos ativos em cards, 3 por linha no computador e 1 no celular (cadastro em Empreendimentos)"],
   numeros: ["Números do estoque", "Faixa escura com quantos imóveis há para comprar e alugar, lançamentos e bairros"],
   bairros: ["Bairros para começar", "Os 4 bairros com mais imóveis, com foto; cada um abre a lista daquele bairro"],
   chamadas: ["Vender ou alugar · Não achou?", "Dois blocos que abrem o WhatsApp: um para quem quer anunciar, outro para quem não achou o imóvel"],
   sobre: ["Sobre a imobiliária", "O primeiro parágrafo do texto Sobre e a lista de serviços"],
-  equipe: ["Nossa equipe", "Foto, nome e CRECI da equipe ativa, em carrossel (vem de Meu perfil)"],
+  equipe: ["Nossa equipe", "Foto, nome e CRECI de quem tem o Destaque no site ligado (Configurações → Equipe), em carrossel"],
 };
 
 export const TEXTO_CONTATO_PADRAO = "Pelo WhatsApp a gente responde a qualquer hora. O escritório atende em horário comercial.";
@@ -191,6 +191,71 @@ function bairrosEmDestaque(imoveis, limite = 4) {
   return escolhidos;
 }
 
+// ----- Bairros abaixo do banner e cards de empreendimento (igual a faixa_de_bairros e cartao_do_empreendimento do gerador) -----
+
+export const FRASE_DOS_BAIRROS = "OS MELHORES BAIRROS DE CAMPO GRANDE - MS";
+export const ETIQUETA_DO_STATUS = {
+  lancamento: "LANÇAMENTO", breve_lancamento: "BREVE LANÇAMENTO", em_obras: "EM CONSTRUÇÃO",
+  pronto: "PRONTO", ultimas_unidades: "ÚLTIMAS UNIDADES",
+};
+const MESES_CURTOS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+export function textoDaConclusao(emp) {
+  const achado = /^(\d{4})-(\d{2})/.exec(String(emp.conclusao ?? ""));
+  if (achado && Number(achado[2]) >= 1 && Number(achado[2]) <= 12) return `CONCLUSÃO: ${MESES_CURTOS[Number(achado[2]) - 1]}/${achado[1]}`;
+  const previsao = String(emp.previsao_entrega ?? "").trim();
+  return previsao && emp.status !== "pronto" ? `CONCLUSÃO: ${previsao.toUpperCase()}` : "";
+}
+
+function faixaDeNumeros(minimo, maximo, formatar) {
+  const [a, b] = [positivo(minimo), positivo(maximo)];
+  if (a && b) return a === b ? formatar(a) : `entre ${formatar(a)} e ${formatar(b)}`;
+  if (a) return `a partir de ${formatar(a)}`;
+  if (b) return `até ${formatar(b)}`;
+  return "";
+}
+
+export function textoDaArea(emp) {
+  const texto = faixaDeNumeros(emp.area_min, emp.area_max, (v) => String(v).replace(".", ","));
+  return texto ? `${texto} m²` : String(emp.metragens ?? "").trim();
+}
+
+function contagem(minimo, maximo, singular, plural) {
+  const [a, b] = [positivo(minimo), positivo(maximo)];
+  if (a === null && b === null) return "";
+  if (a !== null && b !== null && a !== b) return `${a} a ${b} ${plural}`;
+  const n = b ?? a;
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+export function textoDosQuartos(emp) {
+  return [contagem(emp.dormitorios_min, emp.dormitorios_max, "dormitório", "dormitórios"), contagem(emp.suites_min, emp.suites_max, "suíte", "suítes")]
+    .filter(Boolean).join(" · ");
+}
+
+const ICONE_AREA = '<svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h5M15 20v-5"/></svg>';
+const ICONE_QUARTOS = '<svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M5 10V6h14v4"/></svg>';
+const ICONE_CORACAO = '<svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>';
+const ICONE_ZAP = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></svg>';
+
+function cartaoDoEmpreendimento(emp) {
+  const foto = (emp.fotos ?? []).find((f) => typeof f === "string" && f.startsWith("https://"));
+  const status = ETIQUETA_DO_STATUS[emp.status] ?? ETIQUETA_DO_STATUS.lancamento;
+  const conclusao = textoDaConclusao(emp);
+  const area = textoDaArea(emp);
+  const quartos = textoDosQuartos(emp);
+  const local = [emp.cidade || "Campo Grande", emp.bairro].filter(Boolean).join(" | ");
+  return `<article class="cartao-emp"><div class="emp-foto">${foto ? `<img src="${esc(foto)}" alt="">` : '<span class="sem-foto">Fotos em breve</span>'}<p class="emp-status"><span>${esc(status)}</span>${conclusao ? `<span class="emp-conclusao">${esc(conclusao)}</span>` : ""}</p><div class="emp-acoes"><a class="emp-acao" href="#">${ICONE_ZAP}</a><button class="emp-acao" type="button">${ICONE_CORACAO}</button></div></div>
+<div class="emp-corpo"><h3 class="emp-nome"><a href="#">${esc(emp.nome)}</a></h3><p class="emp-local">${esc(local)}</p>${area ? `<p class="emp-dado">${ICONE_AREA}<span>${esc(area)}</span></p>` : ""}${quartos ? `<p class="emp-dado">${ICONE_QUARTOS}<span>${esc(quartos)}</span></p>` : ""}<span class="emp-ver-mais">VER MAIS</span></div></article>`;
+}
+
+function faixaDeBairros(config) {
+  const bairros = (config.bairros_destaque ?? []).filter((b) => String(b).trim()).slice(0, 12);
+  if (!bairros.length) return "";
+  const frase = String(config.frase_bairros ?? "").trim() || FRASE_DOS_BAIRROS;
+  return `<section class="faixa-bairros"><div class="largura"><h2 class="faixa-bairros-frase">${esc(frase)}</h2><ul class="faixa-bairros-lista">${bairros.map((b) => `<li><a class="bairro-etiqueta" href="#">${esc(b)}</a></li>`).join("")}</ul></div></section>`;
+}
+
 const paragrafos = (texto) =>
   String(texto ?? "").trim().split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 
@@ -204,7 +269,21 @@ function pessoaDaEquipe(p) {
   return `<li class="pessoa">${foto}<b>${esc(p.nome)}</b>${linha ? `<span>${esc(linha)}</span>` : ""}</li>`;
 }
 
-export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = []) {
+// Tema Natalino na prévia: luzinhas e gorrinho iguais aos do site (vps/site/tema-natal.js).
+// Neve, brilho dos cards e Papai Noel só aparecem no site publicado.
+const GORRO_DE_NATAL = '<svg class="natal-gorro" viewBox="0 0 100 94" aria-hidden="true"><path d="M19 37 C22 16 42 6 61 8 C81 10 93 28 90 52 C89 62 87 71 84 80 C81 68 78 56 73 46 C71 42 69 40 66 38 Z" fill="#e3262d" stroke="#1d1d1f" stroke-width="3.2" stroke-linejoin="round"/><path d="M31 21 C40 13 54 11 65 15" fill="none" stroke="#ff6a5c" stroke-width="5" stroke-linecap="round"/><path d="M77 30 C82 40 85 52 84 66" fill="none" stroke="#1d1d1f" stroke-width="2" stroke-linecap="round"/><path d="M10 41 C30 27 58 29 77 41 C80 47 80 55 77 61 C58 49 33 47 14 59 C9 53 8 47 10 41 Z" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="3.2" stroke-linejoin="round"/><path d="M20 45 C34 38 52 38 64 44" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M15 55 C33 45 56 46 74 55" fill="none" stroke="#d9dfe8" stroke-width="3" stroke-linecap="round"/><circle cx="84" cy="82" r="9.5" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="3.2"/><path d="M80 79 C82 77 85 77 87 78" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>';
+const CORES_DAS_LUZES = [["#94bf0b", ""], ["#e0b04a", ""], ["#ffffff", "branca"], ["#7cc8f0", ""]];
+function luzesDeNatal(n) {
+  let caminho = "M0 2";
+  for (let i = 0; i < n; i++) caminho += ` Q${i * 10 + 5} 14 ${(i + 1) * 10} 2`;
+  const luzes = Array.from({ length: n }, (_, i) => {
+    const [corDaLuz, classe] = CORES_DAS_LUZES[i % CORES_DAS_LUZES.length];
+    return `<i class="${classe}" style="left:${((i + 0.5) / n) * 100}%;--cor-luz:${corDaLuz};animation-delay:${((i * 7) % 4) * 0.65}s"></i>`;
+  }).join("");
+  return `<div class="natal-luzes" aria-hidden="true"><svg viewBox="0 0 ${n * 10} 12" preserveAspectRatio="none"><path d="${caminho}" fill="none" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>${luzes}</div>`;
+}
+
+export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = [], empreendimentos = []) {
   const { css, fontes } = temaDoSite(config);
   const abertura = opcoesDaAbertura(config);
   const botao = (chave) => config.botoes?.[chave]?.trim() || BOTOES_PADRAO[chave];
@@ -237,7 +316,8 @@ export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = []) {
       return equipe.length ? `<section class="largura secao equipe"><h2>${esc(s.titulo || "Nossa equipe")}</h2>${equipe.length > 4 ? `<div class="carrossel"><div class="carrossel-janela"><ul class="carrossel-trilho">${equipe.map(pessoaDaEquipe).join("")}</ul></div></div>` : `<ul class="grade-equipe">${equipe.map(pessoaDaEquipe).join("")}</ul>`}</section>` : "";
     }
     if (s.id === "empreendimentos") {
-      return `<section class="largura secao"><div class="secao-cabeca"><h2>${esc(s.titulo || "Lançamentos e empreendimentos")}</h2><a href="#">Ver todos</a></div><div class="faixa-lancamento" style="min-height:260px"><span class="faixa-lancamento-texto"><span class="capa-selo">Lançamento</span><b>O primeiro empreendimento ativo</b><span>Aparece aqui com a foto, o tipo, o bairro e o preço (cadastro em Empreendimentos).</span></span></div></section>`;
+      if (!empreendimentos.length) return "";
+      return `<section class="largura secao"><div class="secao-cabeca"><h2>${esc(s.titulo || "Lançamentos e empreendimentos")}</h2><a href="#">Ver todos</a></div><div class="grade-emp">${empreendimentos.slice(0, 6).map(cartaoDoEmpreendimento).join("")}</div></section>`;
     }
     if (s.id === "numeros") {
       const itens = [[venda, "imóveis para comprar"], [locacao, "imóveis para alugar"], [totalBairros, "bairros com imóveis"]];
@@ -254,15 +334,17 @@ export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = []) {
     return `<section class="faixa-marca"><div class="largura faixa-grade"><div><h2>${esc(s.titulo || `Sobre a ${config.nome ?? ""}`)}</h2>${paragrafos(String(config.sobre ?? "").split("\n\n")[0])}<a class="botao secundario" href="#">${esc(botao("sobre"))}</a></div><ul class="servicos">${(config.servicos ?? []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>`;
   });
   const rodapeNovo = ondeEstamos(config);
-  const flutuantes = botoesFlutuantes(config);
+  const natal = config.tema_sazonal === "natal";
+  let flutuantes = botoesFlutuantes(config);
+  if (natal) flutuantes = flutuantes.replace('<span class="zap-balao">', `${GORRO_DE_NATAL}<span class="zap-balao">`);
   // Topo transparente sobre a foto: com a logo da LFG, a versão branca.
   const logo = config.logo_url || `${enderecoDoEstilo}/logo-lfg-branca.png`;
   const capa = `<section class="capa${abertura.centro ? " centro" : ""}" style="--capa-cor: ${cr}, ${cg}, ${cb}; --capa-forca: ${(abertura.escurecer / 100).toFixed(2)}">${fundo ? `<img class="capa-foto" src="${esc(fundo)}" alt="">` : ""}<div class="largura capa-miolo"><p class="capa-selo">${esc(selo)}</p><h1>${esc(config.titulo)}</h1>${config.subtitulo ? `<p class="capa-sub">${esc(config.subtitulo)}</p>` : ""}${chamada}</div></section>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="${esc(fontes)}"><link rel="stylesheet" href="${esc(enderecoDoEstilo)}/estilo.css?previa=${MARCA_DA_PREVIA}"><style>${css} html { scroll-behavior: auto; } .topo.sobre-capa { position: absolute; } .capa-foto { animation: none; }</style></head>
-<body><header class="topo${config.logo_url ? "" : " sobre-capa"}"><div class="largura topo-linha"><a class="marca" href="#"><img src="${esc(logo)}" alt="${esc(config.nome)}" height="40"></a>
-<nav class="menu-principal"><a href="#">Comprar</a><a href="#">Alugar</a><a href="#">Sobre</a><a href="#">Contato</a></nav><a class="botao topo-botao" href="#">${esc(botao("topo"))}</a><button class="menu-botao" type="button"><span class="menu-risco" aria-hidden="true"></span></button></div></header>
-<main>${capa}
+<link rel="stylesheet" href="${esc(fontes)}"><link rel="stylesheet" href="${esc(enderecoDoEstilo)}/estilo.css?previa=${MARCA_DA_PREVIA}">${natal ? `<link rel="stylesheet" href="${esc(enderecoDoEstilo)}/tema-natal.css?previa=${MARCA_DA_PREVIA}">` : ""}<style>${css} html { scroll-behavior: auto; } .topo.sobre-capa { position: absolute; } .capa-foto { animation: none; }</style></head>
+<body><header class="topo${config.logo_url ? "" : " sobre-capa"}"><div class="largura topo-linha"><a class="marca" href="#"><img src="${esc(logo)}" alt="${esc(config.nome)}" height="40">${natal ? GORRO_DE_NATAL.replace('class="natal-gorro"', 'class="natal-gorro natal-gorro-logo"') : ""}</a>
+<nav class="menu-principal"><a href="#">Comprar</a><a href="#">Alugar</a><a href="#">Sobre</a><a href="#">Contato</a></nav><a class="botao topo-botao" href="#">${esc(botao("topo"))}</a><button class="menu-botao" type="button"><span class="menu-risco" aria-hidden="true"></span></button></div>${natal ? luzesDeNatal(20) : ""}</header>
+<main>${capa}${faixaDeBairros(config)}
 ${secoes.join("\n")}</main>
 ${rodapeNovo}${flutuantes}</body></html>`;
 }

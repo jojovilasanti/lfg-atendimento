@@ -16,8 +16,8 @@ export async function confereChave(nome: string, valor: string | null): Promise<
   return registro !== null && registro.hash_sha256 === (await sha256(valor));
 }
 
-// Ferramentas internas (simulador, saúde, número do WhatsApp) usam a chave do
-// simulador no cabeçalho x-simulador-chave.
+// Ferramentas internas de teste (simulador, saúde) usam a chave do simulador no
+// cabeçalho x-simulador-chave. O número do WhatsApp tem chave própria.
 export function chaveInternaValida(req: Request): Promise<boolean> {
   return confereChave("simulador", req.headers.get("x-simulador-chave"));
 }

@@ -14,13 +14,33 @@
 import { chaveInternaValida, json } from "../_shared/acesso.ts";
 import { type MidiaDoCliente, receberMensagemDoCliente } from "../_shared/atendimento.ts";
 import { banco, exigir } from "../_shared/banco.ts";
-import { transcreverAudio } from "../_shared/midia.ts";
+import { tipoParaGuardar, transcreverAudio } from "../_shared/midia.ts";
+
+// Mídia de teste só de endereço público https (sem IP, sem localhost, sem
+// redirecionar), para o simulador não servir de ponte para a rede interna.
+function enderecoPublico(endereco: string): URL {
+  let url: URL;
+  try {
+    url = new URL(endereco);
+  } catch {
+    throw new Error("Endereço da mídia de teste inválido.");
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:" || url.username || url.password || url.port
+    || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")
+    || /^[\d.]+$/.test(host) || host.includes(":") || !host.includes(".")) {
+    throw new Error("A mídia de teste precisa vir de um endereço https público.");
+  }
+  return url;
+}
 
 async function midiaDeTeste(whatsapp: string, endereco: string, tipoInformado?: string): Promise<{ tipo: string; midia: MidiaDoCliente }> {
-  const resposta = await fetch(endereco);
+  const resposta = await fetch(enderecoPublico(endereco), { redirect: "error", signal: AbortSignal.timeout(20_000) });
   if (!resposta.ok) throw new Error(`Mídia de teste não baixou (HTTP ${resposta.status}).`);
+  if (Number(resposta.headers.get("content-length") ?? 0) > 20 * 1024 * 1024) throw new Error("Mídia de teste grande demais.");
   const tipoArquivo = (tipoInformado ?? resposta.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
   const bytes = new Uint8Array(await resposta.arrayBuffer());
+  if (bytes.length > 20 * 1024 * 1024) throw new Error("Mídia de teste grande demais.");
   const tipo = tipoArquivo.startsWith("image/") ? "image" : tipoArquivo.startsWith("audio/") ? "audio" : "document";
   return {
     tipo,
@@ -28,7 +48,7 @@ async function midiaDeTeste(whatsapp: string, endereco: string, tipoInformado?: 
       tipo: tipoArquivo,
       preparar: async () => {
         const caminho = `${whatsapp}/${crypto.randomUUID()}`;
-        exigir(await banco.storage.from("midias").upload(caminho, bytes, { contentType: tipoArquivo }), "guardar mídia de teste");
+        exigir(await banco.storage.from("midias").upload(caminho, bytes, { contentType: tipoParaGuardar(tipoArquivo) }), "guardar mídia de teste");
         return { caminho, tipo: tipoArquivo, texto: tipo === "audio" ? await transcreverAudio(bytes) : null };
       },
     },

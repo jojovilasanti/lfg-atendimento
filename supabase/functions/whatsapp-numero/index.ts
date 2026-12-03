@@ -1,7 +1,8 @@
 // Ferramenta interna para o número oficial na Meta.
 //
 // POST /functions/v1/whatsapp-numero
-// Cabeçalho: x-simulador-chave
+// Cabeçalho: x-numero-chave (chave "whatsapp_numero" em chaves_acesso; o valor
+// fica só no .env.local de quem administra, como WHATSAPP_NUMERO_CHAVE)
 // Corpo: { "acao": "situacao" }
 //        { "acao": "registrar", "pin": "123456" }      liga o número à Cloud API
 //        { "acao": "assinar_avisos", "conta_id": "..." } conta do WhatsApp manda avisos ao app
@@ -11,7 +12,7 @@
 //        { "acao": "criar_modelo_retomar", "conta_id": "..." } manda o modelo "retomar_conversa" (follow-up com corretor)
 //        { "acao": "modelos", "conta_id": "..." }  modelos da conta e a situação de cada um
 //        { "acao": "conta", "conta_id": "..." }    conta do WhatsApp (moeda e revisão da Meta)
-import { chaveInternaValida, json } from "../_shared/acesso.ts";
+import { confereChave, json } from "../_shared/acesso.ts";
 import { MODELO_NOVO_LEAD } from "../_shared/rodizio.ts";
 import { MODELO_RETOMAR_CONVERSA, MODELOS_FOLLOWUP } from "../_shared/followup.ts";
 import { MODELOS_DE_VISITA } from "../_shared/visitas.ts";
@@ -19,7 +20,9 @@ import { assinarAvisosDaConta, consultarConta, consultarNumero, criarModelo, lis
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
-  if (!(await chaveInternaValida(req))) return json({ erro: "Chave inválida." }, 401);
+  // Chave própria (não a do simulador): esta ferramenta mexe no número oficial
+  // e manda modelos à Meta (auditoria de 01/12/2026, 11).
+  if (!(await confereChave("whatsapp_numero", req.headers.get("x-numero-chave")))) return json({ erro: "Chave inválida." }, 401);
 
   const corpo = await req.json().catch(() => ({})) as { acao?: string; pin?: string; conta_id?: string };
   try {

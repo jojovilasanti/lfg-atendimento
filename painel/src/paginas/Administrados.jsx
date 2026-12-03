@@ -107,6 +107,44 @@ function EscolherImovel({ jaAdministrados, aoFechar, aoEscolher }) {
   );
 }
 
+// CEP do imóvel: obrigatório na nota fiscal (13d). O imóvel do Univen costuma
+// vir sem CEP; o sistema procura sozinho pelo endereço e aqui dá para conferir
+// ou preencher. Fica no mesmo lugar do CEP dos portais (imoveis_ajustes_portal).
+function CepDoImovel({ imovel }) {
+  const avisar = useAviso();
+  const [rodada, setRodada] = useState(0);
+  const { dados } = useCarregar(async () => exigir(await supabase.from("imoveis_ajustes_portal").select("cep, titulo, cep_automatico").eq("imovel_codigo", imovel.codigo).maybeSingle()) ?? {}, [imovel.codigo, rodada]);
+  const [cep, setCep] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+  if (!dados) return null;
+  const atual = cep ?? dados.cep ?? (imovel.cep || "");
+  async function salvar() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      exigir(await supabase.rpc("salvar_ajuste_portal", { p_codigo: imovel.codigo, p_cep: atual, p_titulo: dados.titulo ?? null }));
+      avisar("CEP do imóvel salvo.");
+      setCep(null);
+      setRodada((n) => n + 1);
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <div className="atalhos" style={{ marginTop: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <label className="campo" style={{ maxWidth: 200 }}>CEP do imóvel {dados.cep_automatico && cep === null && <small className="mudo">(achado pelo endereço; confira)</small>}
+        <input inputMode="numeric" maxLength={9} placeholder="79000-000" value={atual} onChange={(e) => setCep(e.target.value)} />
+      </label>
+      {cep !== null && <button type="button" className="botao secundario pequeno" disabled={ocupado} onClick={salvar}>{ocupado ? "Salvando…" : "Salvar CEP"}</button>}
+      {!atual && <span className="mudo pequeno">Sem CEP, a nota fiscal deste imóvel não sai.</span>}
+      {erro && <span className="pequeno" style={{ color: "var(--critico)" }}>{erro}</span>}
+    </div>
+  );
+}
+
 function FichaAdministrado({ codigo, voltar, ir }) {
   const avisar = useAviso();
   const { versao, recarregar } = useSessao();
@@ -198,6 +236,7 @@ function FichaAdministrado({ codigo, voltar, ir }) {
             <dt>No site</dt><dd>{i.ativo ? "sim" : "não"}</dd>
           </dl>
           {!dados.adm && <p className="aviso-locacao" style={{ marginTop: 10 }}>Este imóvel ainda não está na Locação. Preencha e salve para adicionar.</p>}
+          {dados.adm && <CepDoImovel imovel={i} />}
         </div>
       </div>
 

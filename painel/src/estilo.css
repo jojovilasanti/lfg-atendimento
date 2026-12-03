@@ -1593,7 +1593,7 @@ button.botao-fechar, .folha-mais button.botao-fechar {
 .acoes-contrato { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .contrato-do-lead { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--linha-forte); border-radius: var(--raio-p); background: var(--painel); }
 @media print {
-  .topo, .trilho, .voltar, .acoes-contrato, .ficha-locacao-menu, .barra-salvar, .aviso-locacao { display: none !important; }
+  .topo, .trilho, .voltar, .acoes-contrato, .ficha-locacao-menu, .barra-salvar, .aviso-locacao, .nao-imprimir { display: none !important; }
   .ficha-locacao { display: block !important; }
 }
 .etapas-locacao { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }

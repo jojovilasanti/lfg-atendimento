@@ -20,7 +20,7 @@
 	header X-Robots-Tag "noindex, nofollow"
 }
 
-# Nome da VPS na Hostinger: fica só com a transcrição, usada pelas funções do Supabase.
+# Nome da VPS na Hostinger: transcrição e gerador de PDF, usados pelas funções do Supabase.
 srv2083149.hstgr.cloud {
 	import seguranca
 
@@ -29,6 +29,23 @@ srv2083149.hstgr.cloud {
 	@audio path /transcrever* /converter
 	handle @audio {
 		reverse_proxy 127.0.0.1:8090
+	}
+
+	# Nota fiscal (NFS-e): só a função "nfse" do Supabase, com token; ver vps/nfse.
+	handle /nfse* {
+		request_body {
+			max_size 300KB
+		}
+		reverse_proxy 127.0.0.1:8092
+	}
+
+	# Gerador de PDF (laudos, contratos, recibos), usado pela função "documentos"
+	# do Supabase. Serviço local com token; ver vps/pdf.
+	handle /pdf* {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy 127.0.0.1:8091
 	}
 
 	# O painel mudou para lfg.jojodigitals.com: links antigos, favoritos e os

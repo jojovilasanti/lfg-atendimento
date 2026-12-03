@@ -3,6 +3,8 @@
 // guardados no espaço privado "contratos" (só a gestão vê). O mesmo nome e tipo
 // enviado de novo vira uma nova versão; as anteriores ficam em "versões
 // anteriores". Regras e permissões no banco (migração locacao_documentos_contrato).
+// Assinatura pela D4Sign, sem integração (o plano da LFG não tem a API): o PDF é
+// baixado daqui, assinado na D4Sign e anexado de volta marcado como "assinado".
 import { useMemo, useRef, useState } from "react";
 import { useAviso } from "../base/Avisos.jsx";
 import { Carregando, dataHora, Erro, useCarregar } from "../comum.jsx";
@@ -43,7 +45,8 @@ function IconeArquivo({ mime }) {
 
 export default function DocumentosContrato({ contratoId }) {
   const avisar = useAviso();
-  const { versao } = useSessao();
+  const { versao, souGestorPleno } = useSessao();
+  const [assinado, setAssinado] = useState(false);
   const [rodada, setRodada] = useState(0);
   const { dados, erro } = useCarregar(async () => exigir(await supabase
     .from("contrato_documentos")
@@ -87,13 +90,14 @@ export default function DocumentosContrato({ contratoId }) {
           arquivo = await reduzirFoto(arquivo, FOTO_MAIOR_LADO, 0.85);
         }
         if (arquivo.size > LIMITE_MB * 1024 * 1024) throw new Error(`"${original.name}" passa de ${LIMITE_MB} MB.`);
+        if (assinado && !ehPdf(arquivo.type || original.type)) throw new Error(`"${original.name}" não é PDF. O documento assinado é o PDF baixado da D4Sign.`);
         const mime = arquivo.type || original.type;
         const caminho = `${contratoId}/${Date.now()}-${nomeSeguro(original.name)}`;
         exigir(await supabase.storage.from("contratos").upload(caminho, arquivo, { contentType: mime }));
         try {
           exigir(await supabase.rpc("registrar_documento_contrato", {
             p_contrato_id: contratoId, p_tipo: tipo, p_nome: original.name, p_descricao: descricao,
-            p_caminho: caminho, p_tamanho: arquivo.size, p_mime: mime,
+            p_caminho: caminho, p_tamanho: arquivo.size, p_mime: mime, p_assinado: assinado,
           }));
         } catch (e) {
           // Sem o registro o arquivo ficaria solto no bucket: desfaz.
@@ -103,6 +107,7 @@ export default function DocumentosContrato({ contratoId }) {
         enviados += 1;
       }
       setDescricao("");
+      setAssinado(false);
       avisar(enviados === 1 ? "Documento guardado." : `${enviados} documentos guardados.`);
     } catch (e) {
       setErroEnvio(`${enviados ? `${enviados} enviado(s). ` : ""}${mensagemDeErro(e)}`);
@@ -150,7 +155,7 @@ export default function DocumentosContrato({ contratoId }) {
       <div className="documento-acoes">
         <button type="button" className="botao secundario pequeno" onClick={() => abrir(d)}>Abrir</button>
         <button type="button" className="botao secundario pequeno" onClick={() => abrir(d, true)}>Baixar</button>
-        {d.origem === "anexo" && (apagando === d.id ? (
+        {(d.origem === "anexo" || souGestorPleno) && (apagando === d.id ? (
           <>
             <button type="button" className="botao perigo pequeno" onClick={() => apagar(d)}>Confirmar</button>
             <button type="button" className="botao secundario pequeno" onClick={() => setApagando(null)}>Não</button>
@@ -182,13 +187,20 @@ export default function DocumentosContrato({ contratoId }) {
             <input maxLength={500} value={descricao} onChange={(e) => setDescricao(e.target.value)} disabled={!!enviando} placeholder="Ex.: RG do locatário, apólice 2026" />
           </label>
         </div>
+        <label className="linha-marcar">
+          <input type="checkbox" checked={assinado} disabled={!!enviando} onChange={(e) => setAssinado(e.target.checked)} />
+          Documento assinado (PDF baixado da D4Sign)
+        </label>
         <div className="envio-documento-acao">
           <label className={`botao${enviando ? " desativado" : ""}`}>
-            {enviando ? `Enviando ${enviando}…` : "Escolher arquivos"}
-            <input ref={entrada} type="file" multiple accept={ACEITOS} className="invisivel" disabled={!!enviando} onChange={(e) => enviar(e.target.files)} />
+            {enviando ? `Enviando ${enviando}…` : assinado ? "Escolher o PDF assinado" : "Escolher arquivos"}
+            <input ref={entrada} type="file" multiple={!assinado} accept={assinado ? ".pdf" : ACEITOS} className="invisivel" disabled={!!enviando} onChange={(e) => enviar(e.target.files)} />
           </label>
           <span className="mudo pequeno">PDF, foto ou Word, até {LIMITE_MB} MB cada. No computador, dá para arrastar os arquivos para cá.</span>
         </div>
+        <p className="mudo pequeno" style={{ margin: 0 }}>
+          Para assinar: baixe o PDF aqui, envie pela <a href="https://secure.d4sign.com.br" target="_blank" rel="noopener noreferrer">D4Sign</a> e, depois de assinado, anexe o PDF que a D4Sign devolve marcando a opção acima. Ele fica marcado como assinado e só o gestor apaga.
+        </p>
       </div>
 
       <Erro mensagem={erroEnvio || erro} />

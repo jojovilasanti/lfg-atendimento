@@ -13,10 +13,10 @@ import { useAviso } from "../base/Avisos.jsx";
 import { Carregando, dataHora, Erro, hojeIso, useCarregar } from "../comum.jsx";
 import { Janela } from "../crm.jsx";
 import { useSessao } from "../sessao.jsx";
-import { exigir, mensagemDeErro, supabase } from "../supabase.js";
+import { chamarDocumentos, exigir, mensagemDeErro, supabase } from "../supabase.js";
 import { reais } from "../locacao.js";
 
-const PARTES = [["lista", "Cobranças"], ["gerar", "Gerar cobranças"]];
+const PARTES = [["lista", "Cobranças"], ["gerar", "Gerar cobranças"], ["remessas", "Remessas"], ["retornos", "Retornos"]];
 const FILTROS = [["a_emitir", "A emitir"], ["emitidas", "Emitidas"], ["vencidas", "Vencidas"], ["pagas", "Pagas"], ["canceladas", "Canceladas"], ["todas", "Todas"]];
 const SITUACAO = { aberta: ["A emitir", "pendente"], emitida: ["Emitida", "azul"], paga: ["Paga", "pronto"], cancelada: ["Cancelada", "critico"] };
 const SITUACAO_PREVIA = { gerar: ["Gerar", "pronto"], ja_gerada: ["Já gerada", "azul"], sem_valor: ["Sem valor", "pendente"] };
@@ -45,7 +45,275 @@ export default function Cobrancas({ aberto }) {
       <Segmento rotulo="Partes da cobrança" valor={parte} aoMudar={setParte} opcoes={PARTES.map(([id, rotulo]) => ({ id, rotulo }))} />
       {parte === "lista" && <ListaDeCobrancas key={parametro("contrato") ?? "todas"} />}
       {parte === "gerar" && <GerarCobrancas aoGerar={() => setParte("lista")} />}
+      {parte === "remessas" && <Remessas />}
+      {parte === "retornos" && <Retornos />}
     </section>
+  );
+}
+
+// Etapa 13c: arquivo de retorno do Bradesco. Primeiro lê e mostra a prévia;
+// a baixa só acontece no botão "Dar baixa".
+const RESULTADO_RETORNO = {
+  a_baixar: ["A baixar", "azul"], baixada: ["Baixada", "pronto"], ja_paga: ["Já paga", "pendente"],
+  nao_encontrada: ["Não encontrada", "alerta"], rejeitada: ["Rejeitada", "critico"], informativo: ["Informativo", "pendente"], erro: ["Erro", "critico"],
+};
+const lerArquivo = (arquivo) => new Promise((ok, falha) => {
+  const leitor = new FileReader();
+  leitor.onload = () => ok(String(leitor.result));
+  leitor.onerror = () => falha(new Error("Não foi possível ler o arquivo."));
+  leitor.readAsText(arquivo, "ISO-8859-1");
+});
+function Retornos() {
+  const avisar = useAviso();
+  const { versao, recarregar } = useSessao();
+  const [aberto, setAberto] = useState(null);
+  const [erro, setErro] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const { dados, erro: erroAoCarregar } = useCarregar(async () => exigir(await supabase.from("retornos")
+    .select("id, nome_arquivo, data_arquivo, quantidade, situacao, lido_em, processado_em")
+    .order("lido_em", { ascending: false }).limit(200)), [versao]);
+
+  async function escolher(e) {
+    const arquivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!arquivo) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      if (arquivo.size > 5 * 1024 * 1024) throw new Error("Arquivo grande demais para um retorno.");
+      const r = exigir(await supabase.rpc("ler_retorno_bradesco", { p_nome: arquivo.name, p_conteudo: await lerArquivo(arquivo) }));
+      avisar(`Retorno lido: ${r.quantidade} título(s). Confira a prévia antes de dar baixa.`);
+      setAberto(r.id);
+      recarregar();
+    } catch (falha) {
+      setErro(mensagemDeErro(falha));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="barra-ferramentas">
+        <span className="mudo pequeno">Arquivo de retorno do Bradesco (CNAB 400). O sistema lê, mostra o que vai acontecer com cada título e só dá baixa quando você confirmar.</span>
+        <div className="atalhos">
+          <label className="botao pequeno" aria-disabled={ocupado} style={ocupado ? { opacity: 0.6, pointerEvents: "none" } : undefined}>
+            {ocupado ? "Lendo..." : "Ler arquivo de retorno"}
+            <input type="file" accept=".ret,.RET,.txt,.TXT" hidden disabled={ocupado} onChange={escolher} />
+          </label>
+        </div>
+      </div>
+      <Erro mensagem={erro ?? erroAoCarregar} />
+      {aberto && <ItensDoRetorno id={aberto} aoFechar={() => setAberto(null)} />}
+      {!dados ? <Carregando /> : dados.length === 0 ? <p className="mudo">Nenhum retorno lido ainda.</p> : (
+        <div className="tabela-caixa">
+          <table className="tabela-cartoes">
+            <thead><tr><th>Arquivo</th><th>Data do arquivo</th><th>Títulos</th><th>Lido em</th><th>Situação</th><th aria-label="Ações" /></tr></thead>
+            <tbody>
+              {dados.map((r, i) => (
+                <tr key={r.id} className="entra-lista clicavel" style={{ animationDelay: `${Math.min(i, 15) * 25}ms` }} onClick={() => setAberto(r.id)}>
+                  <td data-rotulo="Arquivo">{r.nome_arquivo}</td>
+                  <td data-rotulo="Data do arquivo">{dataCurta(r.data_arquivo)}</td>
+                  <td data-rotulo="Títulos">{r.quantidade}</td>
+                  <td data-rotulo="Lido em">{dataHora(r.lido_em)}</td>
+                  <td data-rotulo="Situação"><span className={`etiqueta ${r.situacao === "processado" ? "pronto" : "azul"}`}>{r.situacao === "processado" ? "Processado" : "Aguardando baixa"}</span></td>
+                  <td data-rotulo="Ações"><button type="button" className="link-botao pequeno" onClick={(e) => { e.stopPropagation(); setAberto(r.id); }}>Ver títulos</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ItensDoRetorno({ id, aoFechar }) {
+  const avisar = useAviso();
+  const { versao, recarregar } = useSessao();
+  const [erro, setErro] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const { dados, erro: erroAoCarregar } = useCarregar(async () => {
+    const [r, itens] = await Promise.all([
+      supabase.from("retornos").select("id, nome_arquivo, situacao").eq("id", id).single(),
+      supabase.from("retorno_itens").select("id, linha, nosso_numero, ocorrencia_texto, data_ocorrencia, data_credito, valor_titulo, valor_pago, juros_mora, desconto, tarifa, cobranca_id, resultado, mensagem, cobrancas(numero)").eq("retorno_id", id).order("linha"),
+    ]);
+    return { r: exigir(r), itens: exigir(itens) };
+  }, [id, versao]);
+  const aBaixar = (dados?.itens ?? []).filter((x) => x.resultado === "a_baixar");
+  const contas = useMemo(() => {
+    const c = {};
+    for (const x of dados?.itens ?? []) c[x.resultado] = (c[x.resultado] ?? 0) + 1;
+    return c;
+  }, [dados]);
+  const tarifas = (dados?.itens ?? []).reduce((s, x) => s + Number(x.tarifa), 0);
+
+  async function darBaixa() {
+    const total = aBaixar.reduce((s, x) => s + Number(x.valor_pago), 0);
+    if (!window.confirm(`Dar baixa em ${aBaixar.length} cobrança(s), total pago ${reais(total)}? O dinheiro entra como "conta".`)) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      const r = exigir(await supabase.rpc("processar_retorno", { p_id: id }));
+      avisar(`${r.baixadas} cobrança(s) baixada(s)${r.erros ? `, ${r.erros} com erro` : ""}.`);
+      recarregar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Janela titulo={dados ? `Retorno ${dados.r.nome_arquivo}` : "Retorno"} aoFechar={aoFechar}>
+      <Erro mensagem={erro ?? erroAoCarregar} />
+      {!dados ? <Carregando /> : (
+        <>
+          <div className="atalhos" style={{ flexWrap: "wrap" }}>
+            {Object.entries(contas).map(([res, n]) => <span key={res} className={`etiqueta ${RESULTADO_RETORNO[res]?.[1] ?? ""}`}>{RESULTADO_RETORNO[res]?.[0] ?? res}: {n}</span>)}
+            {tarifas > 0 && <span className="mudo pequeno">Tarifas do banco: {reais(tarifas)}</span>}
+          </div>
+          <div className="tabela-caixa">
+            <table className="tabela-cartoes">
+              <thead><tr><th>Nosso número</th><th>Cobrança</th><th>Ocorrência</th><th>Pago em</th><th>Valor pago</th><th>Multa e juros</th><th>Resultado</th></tr></thead>
+              <tbody>
+                {dados.itens.map((x) => {
+                  const [nome, cor] = RESULTADO_RETORNO[x.resultado] ?? [x.resultado, ""];
+                  return (
+                    <tr key={x.id}>
+                      <td data-rotulo="Nosso número">{x.nosso_numero}</td>
+                      <td data-rotulo="Cobrança">{x.cobranca_id ? <a href={`#cobrancas/${x.cobranca_id}`}>{x.cobrancas?.numero}</a> : "—"}</td>
+                      <td data-rotulo="Ocorrência">{x.ocorrencia_texto}</td>
+                      <td data-rotulo="Pago em">{x.resultado === "informativo" || x.resultado === "rejeitada" ? "—" : dataCurta(x.data_ocorrencia)}</td>
+                      <td data-rotulo="Valor pago">{Number(x.valor_pago) ? <b>{reais(x.valor_pago)}</b> : "—"}</td>
+                      <td data-rotulo="Multa e juros">{Number(x.juros_mora) ? reais(x.juros_mora) : "—"}</td>
+                      <td data-rotulo="Resultado"><span className={`etiqueta ${cor}`}>{nome}</span>{x.mensagem && <span className="mudo pequeno">{x.mensagem}</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {dados.r.situacao === "lido" && (
+            <div className="atalhos">
+              <button type="button" className="botao" disabled={!aBaixar.length || ocupado} onClick={darBaixa}>
+                {ocupado ? "Dando baixa..." : aBaixar.length ? `Dar baixa em ${aBaixar.length} cobrança(s)` : "Nada para baixar"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </Janela>
+  );
+}
+
+// Etapa 13b: arquivo de remessa do Bradesco (CNAB 400) com as cobranças
+// emitidas que ainda não foram ao banco. Na simulação, o arquivo não deve ser
+// enviado: o Unilocweb continua sendo o oficial.
+const MOTIVO_IGNORADA = { vencida: "já venceu", "locatário sem CPF/CNPJ": "locatário sem CPF/CNPJ", "locatário sem CEP": "locatário sem CEP" };
+function Remessas() {
+  const avisar = useAviso();
+  const { versao, recarregar } = useSessao();
+  const [erro, setErro] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [ignoradas, setIgnoradas] = useState(null);
+  const { dados, erro: erroAoCarregar } = useCarregar(async () => ({
+    remessas: exigir(await supabase.from("remessas")
+      .select("id, numero, nome_arquivo, quantidade, valor_total, situacao, simulacao, gerada_em, motivo_cancelamento")
+      .order("numero", { ascending: false }).limit(200)),
+    simulacao: (exigir(await supabase.from("configuracoes").select("valor").eq("chave", "cobranca_bradesco").maybeSingle()))?.valor?.simulacao !== false,
+  }), [versao]);
+
+  async function gerar() {
+    if (!window.confirm("Gerar o arquivo de remessa com todas as cobranças emitidas que ainda não foram ao banco?")) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      const r = exigir(await supabase.rpc("gerar_remessa_bradesco", { p_ids: null }));
+      setIgnoradas(r.ignoradas ?? []);
+      avisar(r.remessa ? `Remessa ${r.remessa.numero} gerada com ${r.remessa.quantidade} boleto(s).` : "Nenhuma cobrança para enviar.");
+      recarregar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  async function baixar(r) {
+    setErro(null);
+    try {
+      const { conteudo } = exigir(await supabase.from("remessas").select("conteudo").eq("id", r.id).single());
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([conteudo], { type: "text/plain" }));
+      link.download = r.nome_arquivo;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    }
+  }
+  async function cancelar(r) {
+    const motivo = window.prompt(`Cancelar a remessa ${r.numero}? As cobranças voltam a poder entrar numa próxima. Motivo:`);
+    if (motivo == null) return;
+    setErro(null);
+    try {
+      exigir(await supabase.rpc("cancelar_remessa", { p_id: r.id, p_motivo: motivo }));
+      avisar("Remessa cancelada.");
+      recarregar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    }
+  }
+
+  return (
+    <>
+      {dados?.simulacao && (
+        <p className="aviso-locacao"><b>Simulação.</b> O arquivo serve para conferir o layout. <b>Não envie ao Bradesco</b>: a cobrança oficial continua pelo Unilocweb até a virada.</p>
+      )}
+      <div className="barra-ferramentas">
+        <span className="mudo pequeno">Arquivo CNAB 400 do Bradesco (carteira 09) com as cobranças emitidas que ainda não foram em remessa. Ficam de fora as vencidas e as de locatário sem CPF/CNPJ ou CEP.</span>
+        <div className="atalhos">
+          <button type="button" className="botao pequeno" disabled={ocupado || !dados} onClick={gerar}>{ocupado ? "Gerando..." : "Gerar remessa"}</button>
+        </div>
+      </div>
+      <Erro mensagem={erro ?? erroAoCarregar} />
+      {ignoradas?.length > 0 && (
+        <div className="aviso-locacao">
+          <p style={{ marginTop: 0 }}><b>{ignoradas.length} cobrança(s) ficaram de fora.</b> Acerte o cadastro do locatário em Pessoas e gere de novo.</p>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {ignoradas.map((x) => <li key={x.numero}>Cobrança <a href={`#cobrancas/${x.id}`}>{x.numero}</a>: {MOTIVO_IGNORADA[x.motivo] ?? x.motivo}</li>)}
+          </ul>
+        </div>
+      )}
+      {!dados ? <Carregando /> : dados.remessas.length === 0 ? <p className="mudo">Nenhuma remessa gerada ainda.</p> : (
+        <div className="tabela-caixa">
+          <table className="tabela-cartoes">
+            <thead><tr><th>Nº</th><th>Arquivo</th><th>Gerada em</th><th>Boletos</th><th>Valor</th><th>Situação</th><th aria-label="Ações" /></tr></thead>
+            <tbody>
+              {dados.remessas.map((r, i) => (
+                <tr key={r.id} className="entra-lista" style={{ animationDelay: `${Math.min(i, 15) * 25}ms` }}>
+                  <td data-rotulo="Nº">{r.numero}</td>
+                  <td data-rotulo="Arquivo">{r.nome_arquivo}</td>
+                  <td data-rotulo="Gerada em">{dataHora(r.gerada_em)}</td>
+                  <td data-rotulo="Boletos">{r.quantidade}</td>
+                  <td data-rotulo="Valor"><b>{reais(r.valor_total)}</b></td>
+                  <td data-rotulo="Situação">
+                    <span className={`etiqueta ${r.situacao === "cancelada" ? "critico" : r.simulacao ? "pendente" : "azul"}`}>{r.situacao === "cancelada" ? "Cancelada" : r.simulacao ? "Simulação" : "Gerada"}</span>
+                    {r.motivo_cancelamento && <span className="mudo pequeno">{r.motivo_cancelamento}</span>}
+                  </td>
+                  <td data-rotulo="Ações">
+                    <div className="atalhos">
+                      <button type="button" className="botao secundario pequeno" onClick={() => baixar(r)}>Baixar arquivo</button>
+                      {r.situacao === "gerada" && <button type="button" className="link-botao pequeno" onClick={() => cancelar(r)}>Cancelar</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -271,6 +539,7 @@ function FichaCobranca({ id }) {
   const avisar = useAviso();
   const { versao, recarregar } = useSessao();
   const [baixando, setBaixando] = useState(false);
+  const [gerandoBoleto, setGerandoBoleto] = useState(false);
   const [erro, setErro] = useState(null);
   const { dados, erro: erroAoCarregar } = useCarregar(async () => {
     const [rk, ri] = await Promise.all([
@@ -290,6 +559,25 @@ function FichaCobranca({ id }) {
       recarregar();
     } catch (e) {
       setErro(mensagemDeErro(e));
+    }
+  }
+  // Boleto do Bradesco em PDF, para baixar e mandar ao locatário. O servidor
+  // monta o boleto a partir da cobrança: o painel só diz qual.
+  async function baixarBoleto() {
+    setErro(null);
+    setGerandoBoleto(true);
+    try {
+      const { pdf_base64: base64, nome } = await chamarDocumentos("boleto", { cobranca_id: id });
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      link.download = nome;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setGerandoBoleto(false);
     }
   }
   const comMotivo = (texto, rpc, aviso) => {
@@ -319,6 +607,7 @@ function FichaCobranca({ id }) {
         <div className="acoes-contrato">
           {aberta && <button type="button" className="botao pequeno" onClick={() => setBaixando(true)}>Baixar (recebido)</button>}
           {aberta && <button type="button" className="botao secundario pequeno" onClick={() => agir(async () => exigir(await supabase.rpc("emitir_cobrancas", { p_ids: [id], p_forma: "boleto_simulado" })), "Cobrança emitida.")}>{k.situacao === "emitida" ? "Emitir de novo" : "Emitir"}</button>}
+          {k.situacao === "emitida" && <button type="button" className="botao secundario pequeno" disabled={gerandoBoleto} onClick={baixarBoleto}>{gerandoBoleto ? "Gerando boleto…" : "Boleto (PDF)"}</button>}
           <button type="button" className="botao secundario pequeno" onClick={() => window.print()}>Imprimir</button>
           {k.situacao === "paga" && <button type="button" className="botao secundario pequeno" onClick={() => comMotivo("Estornar a baixa? Escreva o motivo:", "estornar_baixa", "Baixa estornada.")}>Estornar baixa</button>}
           {aberta && <button type="button" className="botao secundario pequeno" onClick={() => comMotivo("Cancelar esta cobrança? Os lançamentos voltam para em aberto. Escreva o motivo:", "cancelar_cobranca", "Cobrança cancelada.")}>Cancelar</button>}
@@ -368,6 +657,7 @@ function BaixarCobranca({ cobranca: k, aoFechar }) {
   const [calculo, setCalculo] = useState(null);
   const [multa, setMulta] = useState("");
   const [juros, setJuros] = useState("");
+  const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -389,13 +679,15 @@ function BaixarCobranca({ cobranca: k, aoFechar }) {
   }, [k.id, data]);
 
   const total = calculo ? Number(calculo.valor) + numeroBr(multa) + numeroBr(juros) - Number(calculo.desconto) : null;
+  // Multa ou juros diferentes do calculado precisam de motivo (o banco confere).
+  const ajustado = calculo != null && (Math.abs(numeroBr(multa) - Number(calculo.multa)) > 0.05 || Math.abs(numeroBr(juros) - Number(calculo.juros)) > 0.05);
 
   async function confirmar(e) {
     e.preventDefault();
     setOcupado(true);
     setErro(null);
     try {
-      exigir(await supabase.rpc("baixar_cobranca", { p_id: k.id, p_data: data, p_destino: destino, p_multa: numeroBr(multa), p_juros: numeroBr(juros) }));
+      exigir(await supabase.rpc("baixar_cobranca", { p_id: k.id, p_data: data, p_destino: destino, p_multa: numeroBr(multa), p_juros: numeroBr(juros), p_motivo: ajustado ? motivo.trim() : null }));
       avisar(`Cobrança nº ${k.numero} baixada: ${reais(total)}.`);
       recarregar();
       aoFechar();
@@ -428,11 +720,16 @@ function BaixarCobranca({ cobranca: k, aoFechar }) {
               {Number(calculo.desconto) > 0 && <label className="campo">Desconto de pontualidade<input value={reais(calculo.desconto)} disabled /></label>}
             </div>
             <p style={{ margin: 0 }}>Total recebido: <b>{reais(total)}</b></p>
-            <p className="mudo pequeno" style={{ margin: 0 }}>Multa e juros calculados pelas regras do contrato; dá para alterar antes de confirmar.</p>
+            <p className="mudo pequeno" style={{ margin: 0 }}>Multa e juros calculados pelas regras do contrato; dá para alterar antes de confirmar, com o motivo.</p>
+            {ajustado && (
+              <label className="campo">Motivo da alteração
+                <input required minLength={5} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: multa perdoada pelo gestor" />
+              </label>
+            )}
           </>
         )}
         <Erro mensagem={erro} />
-        <button type="submit" className="botao" disabled={ocupado || !calculo}>{ocupado ? "Baixando…" : "Confirmar baixa"}</button>
+        <button type="submit" className="botao" disabled={ocupado || !calculo || (ajustado && motivo.trim().length < 5)}>{ocupado ? "Baixando…" : "Confirmar baixa"}</button>
       </form>
     </Janela>
   );

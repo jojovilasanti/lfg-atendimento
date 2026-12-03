@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Carregando, Erro, haQuanto, nomeDoPapel, telefone, useCarregar } from "../comum.jsx";
+import { Carregando, Erro, haQuanto, Interruptor, nomeDoPapel, telefone, useCarregar } from "../comum.jsx";
 import { useSessao } from "../sessao.jsx";
 import { chamarPainel, exigir, mensagemDeErro, supabase } from "../supabase.js";
 import { reduzirFoto } from "../imoveis.js";
@@ -457,6 +457,10 @@ function Equipe() {
   });
   const mudarAtivo = (pessoa) => agir(async () => exigir(await atualizar(pessoa, { p_ativo: !pessoa.ativo })),
     pessoa.ativo ? `${pessoa.nome.split(" ")[0]} não acessa mais o painel nem recebe leads.` : `${pessoa.nome.split(" ")[0]} voltou a ter acesso.`);
+  // Destaque no site: só decide quem aparece em "Nossa equipe" no site.
+  // Não mexe no acesso ao painel. Só o gestor muda (o banco também recusa).
+  const mudarDestaque = (pessoa, ligado) => agir(async () => exigir(await supabase.rpc("destacar_no_site", { p_id: pessoa.id, p_ligado: ligado })),
+    ligado ? `${pessoa.nome.split(" ")[0]} vai aparecer na equipe do site na próxima atualização.` : `${pessoa.nome.split(" ")[0]} sai da equipe do site na próxima atualização. O acesso ao painel continua igual.`);
   const [editando, setEditando] = useState(null);
   // Foto de outra pessoa: vai na pasta dela no bucket "perfis" e já fica salva.
   const trocarFoto = (evento) => {
@@ -568,7 +572,7 @@ function Equipe() {
       {!dados ? <Carregando /> : (
         <div className="tabela-caixa">
           <table className="tabela-cartoes">
-            <thead><tr><th>Pessoa</th><th>Perfil</th><th>WhatsApp</th><th>Situação</th>{souGestor && <th>Ações</th>}</tr></thead>
+            <thead><tr><th>Pessoa</th><th>Perfil</th><th>WhatsApp</th><th>Situação</th>{souGestorPleno && <th>Destaque no site</th>}{souGestor && <th>Ações</th>}</tr></thead>
             <tbody>
               {dados.map((p) => (
                 <tr key={p.id}>
@@ -576,6 +580,16 @@ function Equipe() {
                   <td data-rotulo="Perfil">{nomeDoPapel(p.papel)}{p.no_rodizio && <span className="sub">no rodízio</span>}</td>
                   <td className="dado" data-rotulo="WhatsApp">{telefone(p.whatsapp)}</td>
                   <td data-rotulo="Situação"><span className={`etiqueta ${p.ativo ? "pronto" : "pendente"}`}>{p.ativo ? "ativo" : "inativo"}</span></td>
+                  {souGestorPleno && (
+                    <td data-rotulo="Destaque no site">
+                      {p.ativo ? (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                          <Interruptor ligado={!!p.destaque_site} desativado={ocupado} aoMudar={(v) => mudarDestaque(p, v)} rotulo={`${p.destaque_site ? "Tirar" : "Mostrar"} ${p.nome.split(" ")[0]} na equipe do site`} />
+                          <span className="mudo pequeno">{p.destaque_site ? "Aparece no site" : "Fora do site"}</span>
+                        </span>
+                      ) : <span className="mudo pequeno">Inativo: fora do site</span>}
+                    </td>
+                  )}
                   {souGestor && (
                     <td className="c-acoes">
                       {!podeMexer(p) ? <span className="mudo pequeno">Só o gestor altera</span> : senhaDe === p.id ? (

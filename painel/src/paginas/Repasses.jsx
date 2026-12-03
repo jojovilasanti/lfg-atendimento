@@ -12,10 +12,10 @@ import { useAviso } from "../base/Avisos.jsx";
 import { Carregando, dataHora, Erro, hojeIso, useCarregar } from "../comum.jsx";
 import { Janela } from "../crm.jsx";
 import { useSessao } from "../sessao.jsx";
-import { exigir, mensagemDeErro, supabase } from "../supabase.js";
+import { chamarNfse, exigir, mensagemDeErro, supabase } from "../supabase.js";
 import { formatarDocumento, reais } from "../locacao.js";
 
-const PARTES = [["lista", "Repasses"], ["gerar", "Gerar repasses"]];
+const PARTES = [["lista", "Repasses"], ["gerar", "Gerar repasses"], ["notas", "Notas fiscais"]];
 const FILTROS = [["abertos", "A pagar"], ["atrasados", "Atrasados"], ["pagos", "Pagos"], ["cancelados", "Cancelados"], ["todos", "Todos"]];
 const FORMAS = [["pix", "PIX"], ["ted", "TED"], ["deposito", "Depósito"], ["dinheiro", "Dinheiro"], ["compensacao", "Compensação (sem saída)"]];
 const dataCurta = (d) => (d ? d.split("-").reverse().join("/") : "—");
@@ -35,6 +35,7 @@ export default function Repasses({ aberto }) {
       <Segmento rotulo="Partes dos repasses" valor={parte} aoMudar={setParte} opcoes={PARTES.map(([id, rotulo]) => ({ id, rotulo }))} />
       {parte === "lista" && <ListaDeRepasses key={parametro("contrato") ?? "todos"} />}
       {parte === "gerar" && <GerarRepasses aoGerar={() => setParte("lista")} />}
+      {parte === "notas" && <NotasDosRepasses />}
     </section>
   );
 }
@@ -361,7 +362,216 @@ function FichaRepasse({ id }) {
         {r.observacoes && <p className="mudo pequeno" style={{ margin: 0, whiteSpace: "pre-line" }}>{r.observacoes}</p>}
         <p className="mudo pequeno" style={{ margin: 0 }}>Gerado em {dataHora(r.criado_em)}.</p>
       </div>
+      {r.situacao !== "cancelado" && <NotaDoRepasse repasse={r} />}
       {pagando && <PagarRepasses ids={[r.id]} total={Number(r.valor_liquido)} aoFechar={() => setPagando(false)} />}
     </section>
+  );
+}
+
+// Etapa 13d-3: as notas fiscais de todos os repasses de um mês, num lugar só.
+// Hoje confere as prévias em lote e mostra o que falta corrigir no cadastro.
+// Emitir, cancelar e baixar o PDF entram quando o envio ao governo (13d-2,
+// com o certificado A1) estiver pronto.
+const FILTROS_NOTA = [["sem", "Sem prévia"], ["problema", "Com problema"], ["prontas", "Prontas"], ["emitidas", "Emitidas"], ["todas", "Todas"]];
+const LOTE_PREVIA = 20;
+const mesDe = (d) => (d ? d.slice(0, 7) : "");
+const nomeDoMes = (m) => {
+  const [a, n] = m.split("-");
+  return `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(n) - 1]}/${a}`;
+};
+function NotasDosRepasses() {
+  const avisar = useAviso();
+  const { versao } = useSessao();
+  const [rodada, setRodada] = useState(0);
+  const [mes, setMes] = useState("");
+  const [filtro, setFiltro] = useState("sem");
+  const [busca, setBusca] = useState("");
+  const [progresso, setProgresso] = useState(null);
+  const [erro, setErro] = useState(null);
+
+  const { dados, erro: erroAoCarregar } = useCarregar(async () => exigir(await supabase.from("repasses")
+    .select("id, numero, contrato_id, data_prevista, periodo_inicio, taxa_administracao, situacao, contratos(numero), locador:pessoas!repasses_locador_id_fkey(nome), notas_fiscais(id, situacao, valido, erros, avisos, valor, numero_nfse, dps_xml, criado_em)")
+    .neq("situacao", "cancelado").order("data_prevista", { ascending: false }).order("numero").limit(5000)), [versao, rodada]);
+
+  const meses = useMemo(() => [...new Set((dados ?? []).map((r) => mesDe(r.data_prevista)))].filter(Boolean), [dados]);
+  const mesEscolhido = mes || meses[0] || "";
+  const notaDe = (r) => (r.notas_fiscais ?? []).find((n) => n.situacao !== "cancelada") ?? null;
+  const tipo = (r) => {
+    const n = notaDe(r);
+    if (!n) return "sem";
+    if (n.situacao === "autorizada" || n.situacao === "enviada") return "emitidas";
+    return n.valido ? "prontas" : "problema";
+  };
+  const doMes = useMemo(() => (dados ?? []).filter((r) => mesDe(r.data_prevista) === mesEscolhido), [dados, mesEscolhido]);
+  const comTaxa = doMes.filter((r) => Number(r.taxa_administracao) > 0);
+  const semTaxa = doMes.length - comTaxa.length;
+  const contas = useMemo(() => {
+    const c = Object.fromEntries(FILTROS_NOTA.map(([id]) => [id, 0]));
+    for (const r of comTaxa) { c[tipo(r)] += 1; c.todas += 1; }
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doMes]);
+  const lista = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    return comTaxa.filter((r) => (filtro === "todas" || tipo(r) === filtro)
+      && (!termo || [String(r.numero), String(r.contratos?.numero ?? ""), r.locador?.nome ?? ""].some((x) => x.toLowerCase().includes(termo))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doMes, filtro, busca]);
+  const totalTaxas = comTaxa.reduce((s, r) => s + Number(r.taxa_administracao), 0);
+  const paraConferir = comTaxa.filter((r) => ["sem", "problema", "prontas"].includes(tipo(r)));
+
+  async function conferir(repasses) {
+    if (!repasses.length) return;
+    setErro(null);
+    let feitos = 0;
+    let certas = 0;
+    setProgresso({ feitos, total: repasses.length });
+    try {
+      for (let i = 0; i < repasses.length; i += LOTE_PREVIA) {
+        const lote = repasses.slice(i, i + LOTE_PREVIA).map((r) => r.id);
+        const r = await chamarNfse("previa", { repasse_ids: lote });
+        certas += (r?.notas ?? []).filter((n) => n.valido).length;
+        feitos += lote.length;
+        setProgresso({ feitos, total: repasses.length });
+      }
+      avisar(`${feitos} prévia(s) conferida(s): ${certas} certa(s), ${feitos - certas} com problema.`);
+    } catch (e) {
+      setErro(`${mensagemDeErro(e)} ${feitos ? `(${feitos} de ${repasses.length} já conferidas)` : ""}`.trim());
+    } finally {
+      setProgresso(null);
+      setRodada((n) => n + 1);
+    }
+  }
+  function baixarXml(r) {
+    const n = notaDe(r);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([n.dps_xml], { type: "application/xml" }));
+    link.download = `dps-repasse-${r.numero}-previa.xml`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  if (erroAoCarregar) return <Erro mensagem={erroAoCarregar} />;
+  if (!dados) return <Carregando />;
+  if (!meses.length) return <p className="mudo">Ainda não há repasses. A nota sai do repasse: gere os repasses primeiro.</p>;
+  return (
+    <>
+      <p className="mudo pequeno" style={{ margin: 0 }}>A nota é da taxa de administração, com o locador como tomador. Por enquanto o sistema só confere as prévias no padrão do Emissor Nacional: nada é enviado ao governo e a nota oficial continua saindo pelo Unilocweb. Emitir, cancelar e baixar o PDF entram com o certificado digital.</p>
+      <div className="barra-filtros">
+        <label className="campo" style={{ maxWidth: 180 }}>Mês do repasse
+          <select value={mesEscolhido} onChange={(e) => setMes(e.target.value)}>{meses.map((m) => <option key={m} value={m}>{nomeDoMes(m)}</option>)}</select>
+        </label>
+        <input type="search" aria-label="Buscar" placeholder="Nº, contrato ou locador" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 220 }} />
+      </div>
+      <div className="indicadores indicadores-locacao">
+        <div className="indicador destaque"><span className="rotulo">Notas do mês</span><b><Contador valor={comTaxa.length} /></b></div>
+        <div className="indicador"><span className="rotulo">Valor das notas</span><b className="pequeno">{reais(totalTaxas)}</b></div>
+        <div className="indicador"><span className="rotulo">Prontas</span><b><Contador valor={contas.prontas} /></b></div>
+        <div className="indicador"><span className="rotulo">Com problema</span><b className={contas.problema ? "texto-alerta" : ""}><Contador valor={contas.problema} /></b></div>
+      </div>
+      {semTaxa > 0 && <p className="mudo pequeno" style={{ margin: 0 }}>{semTaxa} repasse(s) deste mês sem taxa de administração não geram nota.</p>}
+      <div className="barra-ferramentas">
+        <Segmento rotulo="Filtrar notas" valor={filtro} aoMudar={setFiltro} opcoes={FILTROS_NOTA.map(([id, rotulo]) => ({ id, rotulo, conta: contas[id] }))} />
+        <button type="button" className="botao pequeno" disabled={!!progresso || !paraConferir.length} onClick={() => conferir(paraConferir)}>
+          {progresso ? `Conferindo ${progresso.feitos} de ${progresso.total}…` : `Conferir ${paraConferir.length} prévia(s) do mês`}
+        </button>
+      </div>
+      <Erro mensagem={erro} />
+      {lista.length === 0 ? <p className="mudo">Nenhuma nota neste filtro.</p> : (
+        <div className="tabela-caixa">
+          <table className="tabela-repasses tabela-cartoes">
+            <thead><tr><th>Repasse</th><th>Tomador (locador)</th><th>Contrato</th><th className="valor">Valor da nota</th><th>Situação</th><th>O que falta</th><th aria-label="Ações" /></tr></thead>
+            <tbody>
+              {lista.map((r, i) => {
+                const n = notaDe(r);
+                const t = tipo(r);
+                const [rotulo, cor] = t === "sem" ? ["Sem prévia", "pendente"] : t === "problema" ? ["Com problema", "critico"] : t === "prontas" ? ["Pronta", "pronto"] : SITUACAO_NOTA[n.situacao] ?? [n.situacao, ""];
+                return (
+                  <tr key={r.id} className="entra-lista" style={{ animationDelay: `${Math.min(i, 15) * 20}ms` }}>
+                    <td data-rotulo="Repasse"><a href={`#repasses/${r.id}`}>{r.numero}</a><span className="mudo pequeno">{dataCurta(r.data_prevista)}</span></td>
+                    <td data-rotulo="Tomador">{r.locador?.nome ?? "—"}</td>
+                    <td data-rotulo="Contrato"><a href={`#contratos/${r.contrato_id}`}>{r.contratos?.numero}</a></td>
+                    <td data-rotulo="Valor da nota" className="valor">{reais(r.taxa_administracao)}</td>
+                    <td data-rotulo="Situação"><span className={`etiqueta ${cor}`}>{rotulo}</span>{n?.numero_nfse && <span className="mudo pequeno">nº {n.numero_nfse}</span>}</td>
+                    <td data-rotulo="O que falta" className="pequeno">
+                      {t === "sem" ? <span className="mudo">Conferir a prévia</span>
+                        : (n.erros ?? []).length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{n.erros.map((e) => <li key={e} className="texto-alerta">{e}</li>)}</ul>
+                        : (n.avisos ?? []).length ? <span className="mudo">{n.avisos.join(" ")}</span>
+                        : <span className="mudo">—</span>}
+                    </td>
+                    <td data-rotulo="Ações">
+                      <div className="atalhos">
+                        {t !== "emitidas" && <button type="button" className="link-botao pequeno" disabled={!!progresso} onClick={() => conferir([r])}>Conferir</button>}
+                        {n?.dps_xml && <button type="button" className="link-botao pequeno" onClick={() => baixarXml(r)}>XML</button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+// Etapa 13d-1: prévia da nota fiscal (NFS-e) do repasse, no padrão do Emissor
+// Nacional. Só confere: nada é enviado ao governo. A nota oficial continua no
+// Unilocweb até a virada.
+const SITUACAO_NOTA = { previa: ["Prévia", "pendente"], enviada: ["Enviada", "azul"], autorizada: ["Autorizada", "pronto"], rejeitada: ["Rejeitada", "critico"], cancelada: ["Cancelada", "critico"] };
+function NotaDoRepasse({ repasse }) {
+  const [rodada, setRodada] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+  const { dados: nota } = useCarregar(async () => exigir(await supabase.from("notas_fiscais")
+    .select("id, situacao, ambiente, valor, valido, erros, avisos, dps_xml, atualizado_em, criado_em")
+    .eq("repasse_id", repasse.id).neq("situacao", "cancelada").maybeSingle()) ?? false, [repasse.id, rodada]);
+
+  async function gerarPrevia() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await chamarNfse("previa", { repasse_ids: [repasse.id] });
+      setRodada((n) => n + 1);
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  function baixarXml() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([nota.dps_xml], { type: "application/xml" }));
+    link.download = `dps-repasse-${repasse.numero}-previa.xml`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  if (nota === undefined) return null;
+  const [rotulo, cor] = nota ? SITUACAO_NOTA[nota.situacao] ?? [nota.situacao, ""] : [];
+  return (
+    <div className="painel formulario nao-imprimir" style={{ marginTop: 12 }}>
+      <div className="barra-ferramentas">
+        <b>Nota fiscal (NFS-e)</b>
+        <div className="atalhos">
+          {nota && <span className={`etiqueta ${cor}`}>{rotulo}</span>}
+          {(!nota || nota.situacao === "previa") && (
+            <button type="button" className="botao secundario pequeno" disabled={ocupado} onClick={gerarPrevia}>{ocupado ? "Conferindo…" : nota ? "Conferir de novo" : "Gerar prévia"}</button>
+          )}
+          {nota?.dps_xml && <button type="button" className="link-botao pequeno" onClick={baixarXml}>Baixar XML</button>}
+        </div>
+      </div>
+      <p className="mudo pequeno" style={{ margin: 0 }}>Prévia no padrão do Emissor Nacional, conferida com o modelo oficial. Nada é enviado: a nota oficial continua saindo pelo Unilocweb.</p>
+      <Erro mensagem={erro} />
+      {nota && (
+        <>
+          {nota.valido
+            ? <p className="aviso-ok pequeno" style={{ margin: 0 }}>Prévia certa: {reais(nota.valor)} de taxa de administração, com o locador como tomador. Conferida em {dataHora(nota.criado_em)}.</p>
+            : <div className="aviso-erro">Prévia com problema:<ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{(nota.erros ?? []).map((e) => <li key={e}>{e}</li>)}</ul></div>}
+          {(nota.avisos ?? []).length > 0 && <ul className="pequeno" style={{ margin: 0, paddingLeft: 18 }}>{nota.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
+        </>
+      )}
+    </div>
   );
 }

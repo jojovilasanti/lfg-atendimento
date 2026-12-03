@@ -9,7 +9,9 @@ import { useAviso } from "../base/Avisos.jsx";
 import { Carregando, dataHora, Erro, useCarregar } from "../comum.jsx";
 import { Janela } from "../crm.jsx";
 import { useSessao } from "../sessao.jsx";
-import { exigir, mensagemDeErro, supabase } from "../supabase.js";
+import { chamarDocumentos, exigir, mensagemDeErro, supabase } from "../supabase.js";
+import { logoDaEmpresa } from "../sessao.jsx";
+import { laudoHtml, logoEmbutida } from "./laudoPdf.js";
 import { reais } from "../locacao.js";
 import { reduzirFoto } from "../imoveis.js";
 
@@ -134,7 +136,8 @@ function NovaVistoria({ contratoInicial, aoFechar }) {
 
 function FichaVistoria({ id }) {
   const avisar = useAviso();
-  const { versao, recarregar } = useSessao();
+  const { versao, recarregar, empresa } = useSessao();
+  const [gerandoPdf, setGerandoPdf] = useState(false);
   const [ambientes, setAmbientes] = useState(null);
   const [urls, setUrls] = useState({});
   const [erro, setErro] = useState(null);
@@ -196,6 +199,28 @@ function FichaVistoria({ id }) {
       setErro(mensagemDeErro(e));
     }
   }
+  // Laudo em PDF (gerador da VPS), guardado na aba Documentos do contrato.
+  async function guardarPdf() {
+    setErro(null);
+    setGerandoPdf(true);
+    try {
+      const html = laudoHtml({
+        v, ambientes, urls, entrada, locatario, danos, empresa, reais,
+        logo: await logoEmbutida(logoDaEmpresa(empresa)), tipoNome: TIPOS[v.tipo], nomeEstado: NOME_ESTADO,
+      });
+      await chamarDocumentos("gerar_pdf", {
+        contrato_id: v.contrato_id, tipo: "laudo",
+        nome: `Laudo de vistoria de ${TIPOS[v.tipo].toLowerCase()} nº ${v.numero}`,
+        descricao: v.situacao === "concluida" ? "Vistoria concluída" : "Gerado antes de concluir a vistoria",
+        html,
+      });
+      avisar("PDF guardado nos documentos do contrato.");
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
   async function novoAmbiente() {
     const nome = window.prompt("Nome do ambiente (ex.: Quarto 3, Varanda):");
     if (!nome?.trim()) return;
@@ -238,6 +263,7 @@ function FichaVistoria({ id }) {
           {(v.situacao === "em_andamento" || v.situacao === "para_aprovacao") && <button type="button" className="botao pequeno" disabled={semEstado > 0} title={semEstado ? `${semEstado} item(ns) sem estado` : ""} onClick={() => situacao("concluida")}>Concluir</button>}
           {v.situacao === "para_aprovacao" && <button type="button" className="botao secundario pequeno" onClick={() => situacao("em_andamento")}>Voltar para andamento</button>}
           <button type="button" className="botao secundario pequeno" onClick={() => window.print()}>Imprimir laudo</button>
+          {v.contrato_id && <button type="button" className="botao secundario pequeno" disabled={gerandoPdf} onClick={guardarPdf}>{gerandoPdf ? "Gerando PDF…" : "Guardar PDF no contrato"}</button>}
           {editavel && <button type="button" className="botao secundario pequeno" onClick={() => situacao("cancelada", true)}>Cancelar</button>}
         </div>
       </div>

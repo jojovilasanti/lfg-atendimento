@@ -411,11 +411,38 @@
     }
   }
 
+  // Coração dos cards: favoritos guardados só neste aparelho (o site não tem login).
+  const coracoes = [...document.querySelectorAll("[data-favorito]")];
+  if (coracoes.length) {
+    const CHAVE = "lfg-favoritos";
+    const ler = () => {
+      try { return new Set(JSON.parse(localStorage.getItem(CHAVE) || "[]")); } catch { return new Set(); }
+    };
+    const marcar = (botao, ligado) => {
+      const nome = botao.getAttribute("aria-label").replace(/^(Favoritar|Tirar dos favoritos) o /, "");
+      botao.setAttribute("aria-pressed", String(ligado));
+      botao.setAttribute("aria-label", `${ligado ? "Tirar dos favoritos" : "Favoritar"} o ${nome}`);
+    };
+    const favoritos = ler();
+    for (const botao of coracoes) {
+      marcar(botao, favoritos.has(botao.dataset.favorito));
+      botao.addEventListener("click", (evento) => {
+        evento.preventDefault();
+        const atuais = ler();
+        const ligado = !atuais.has(botao.dataset.favorito);
+        if (ligado) atuais.add(botao.dataset.favorito); else atuais.delete(botao.dataset.favorito);
+        try { localStorage.setItem(CHAVE, JSON.stringify([...atuais])); } catch { /* navegação privada: vale só nesta visita */ }
+        // O mesmo empreendimento pode aparecer mais de uma vez na página.
+        for (const outro of coracoes) if (outro.dataset.favorito === botao.dataset.favorito) marcar(outro, ligado);
+      });
+    }
+  }
+
   // Lista de empreendimentos: filtros por tipo, bairro e status.
   const listaEmp = document.querySelector("[data-lista-emp]");
   if (listaEmp) {
     const filtrosEmp = listaEmp.querySelector("[data-filtros-emp]");
-    const cartoesEmp = [...listaEmp.querySelectorAll("[data-grade] .cartao")];
+    const cartoesEmp = [...listaEmp.querySelectorAll("[data-grade] > [data-status]")];
     const contagemEmp = listaEmp.querySelector("[data-contagem]");
     const vazioEmp = listaEmp.querySelector("[data-vazio]");
     const nomes = ["tipo", "bairro", "status"];
@@ -579,4 +606,31 @@
   reordenar();
   aplicar();
   marcarFiltros();
+})();
+
+// Tema sazonal (ex.: Natal), ligado no painel. Só carrega depois que a página
+// abriu por completo e o navegador está livre, para não atrasar o conteúdo.
+(() => {
+  const raiz = document.documentElement;
+  const tema = raiz.dataset.tema;
+  if (!tema || !/^[a-z]+$/.test(tema)) return;
+  const ate = raiz.dataset.temaAte;
+  const agora = new Date();
+  const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
+  if (ate && hoje > ate) return;
+  const versao = new URL(document.currentScript?.src || location.href).searchParams.get("v") || "";
+  const carregar = () => {
+    const estilo = document.createElement("link");
+    estilo.rel = "stylesheet";
+    estilo.href = `/tema-${tema}.css?v=${versao}`;
+    estilo.onload = () => {
+      const script = document.createElement("script");
+      script.src = `/tema-${tema}.js?v=${versao}`;
+      document.body.appendChild(script);
+    };
+    document.head.appendChild(estilo);
+  };
+  const quandoLivre = () => ("requestIdleCallback" in window ? requestIdleCallback(carregar, { timeout: 2000 }) : setTimeout(carregar, 300));
+  if (document.readyState === "complete") quandoLivre();
+  else addEventListener("load", quandoLivre, { once: true });
 })();
