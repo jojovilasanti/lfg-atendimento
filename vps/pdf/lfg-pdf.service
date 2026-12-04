@@ -1,0 +1,19 @@
+[Unit]
+Description=Gerador de PDF da LFG (WeasyPrint)
+After=network.target
+
+[Service]
+User=lfg-pdf
+EnvironmentFile=/etc/lfg-pdf.env
+ExecStart=/opt/lfg-pdf/venv/bin/python /opt/lfg-pdf/servico.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/lfg-pdf
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

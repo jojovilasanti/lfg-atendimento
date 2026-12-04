@@ -1,14 +1,18 @@
-// Agenda: visitas de aluguel e de venda, captações e outros compromissos.
+// Agenda: o lugar único de compromissos e tarefas da equipe. Visitas de aluguel
+// e de venda e captações (tabela visitas) e demandas, ligações, reuniões,
+// vistorias e assinaturas (tabela demandas, ver ItemDaAgenda.jsx).
 // O corretor vê e mexe só na própria agenda; gestor e administrativo veem a de
 // todos, com filtro por corretor. Permissões, conflito no mesmo imóvel, grade
 // do aluguel e histórico do lead ficam no banco (agenda_do_corretor); a tela só
 // avisa quando o corretor já tem outro compromisso no mesmo horário.
 import { useEffect, useMemo, useState } from "react";
-import { Carregando, diaIso, diaPorExtenso, Erro, hojeIso, hora, instanteNoFuso, nomeTipo, telefone, useCarregar } from "../comum.jsx";
+import Segmento from "../base/Segmento.jsx";
+import { Carregando, diaIso, diaPorExtenso, Erro, hojeIso, hora, instanteNoFuso, nomeTipo, telefone, useAgora, useCarregar, useEhCelular } from "../comum.jsx";
 import { Janela } from "../crm.jsx";
 import { ehMinhaCaptacao, semAcento } from "../imoveis.js";
 import { useSessao } from "../sessao.jsx";
 import { exigir, mensagemDeErro, supabase } from "../supabase.js";
+import { categoriaDo, EscolherTipo, FormularioTarefa, IconeDoTipo, itemDaTarefa, SITUACOES, situacaoDo, STATUS_DA_TAREFA, TIPO_POR_ID, TIPOS_DA_AGENDA, TIPOS_DE_TAREFA } from "./ItemDaAgenda.jsx";
 
 export const TIPOS_DE_VISITA = {
   acompanhada: "Acompanhada (com corretor)",
@@ -28,6 +32,7 @@ const STATUS = {
   realizada: ["Realizada", "pronto"],
   cancelada: ["Cancelada", "alerta"],
   nao_compareceu: ["Não compareceu", "alerta"],
+  ...STATUS_DA_TAREFA,
 };
 const RETORNOS = [
   ["gostou", "Gostou"],
@@ -35,7 +40,7 @@ const RETORNOS = [
   ["quer_proposta", "Quer proposta"],
   ["quer_ver_outros", "Quer ver outros"],
 ];
-const ativa = (v) => v.status === "agendada" || v.status === "confirmada";
+const ativa = (v) => ["agendada", "confirmada", "pendente", "em_andamento"].includes(v.status);
 // Visitas (aluguel e venda) usam a grade de horários; captação e outro, horário livre.
 const NA_GRADE = (tipo) => tipo === "aluguel" || tipo === "venda";
 
@@ -49,7 +54,15 @@ const rotuloCurto = (dia) => new Date(`${dia}T12:00:00Z`).toLocaleDateString("pt
 
 const primeiroNome = (nome) => nome?.trim().split(" ")[0] ?? "";
 const nomeDoImovel = (i) => (i ? [i.referencia, nomeTipo(i.tipo) || null, i.bairro].filter(Boolean).join(" · ") : "");
-const tituloDo = (v) => nomeDoImovel(v.imoveis) || v.local || TIPOS[v.tipo]?.[0] || "Compromisso";
+const tituloDo = (v) => (v.origem === "demanda" ? v.titulo : nomeDoImovel(v.imoveis) || v.local || TIPOS[v.tipo]?.[0] || "Compromisso");
+// [nome, nome curto] do tipo, de visita ou de tarefa.
+const nomesDoTipo = (v) => {
+  if (v.origem === "demanda") {
+    const t = TIPO_POR_ID.get(v.tipo);
+    return t ? [t[1], t[2]] : ["Demanda", "Demanda"];
+  }
+  return TIPOS[v.tipo] ?? ["Compromisso", "Outro"];
+};
 const enderecoDo = (v) => {
   const i = v.imoveis;
   if (i) return [[i.endereco, i.numero].filter(Boolean).join(", "), i.bairro, i.cidade].filter(Boolean).join(" · ");
@@ -60,11 +73,14 @@ const enderecoDo = (v) => {
 function lerEndereco() {
   const [caminho, busca = ""] = location.hash.slice(1).split("?");
   const [vista, acao, valor] = caminho.split("/");
+  // O endereço antigo das Demandas abre a Agenda filtrada pelo tipo Demanda.
+  if (vista === "demandas") return { filtroTipo: "demanda" };
   if (vista !== "agenda") return {};
   const p = new URLSearchParams(busca);
   if (acao === "novo") return { novo: { imovel: valor ? decodeURIComponent(valor) : p.get("imovel"), lead: p.get("lead"), tipo: p.get("tipo") } };
   if (acao === "visita" && valor) return { visita: valor };
-  return {};
+  const tipo = p.get("tipo");
+  return TIPO_POR_ID.has(tipo) ? { filtroTipo: tipo } : {};
 }
 const limparEndereco = () => history.replaceState(null, "", "#agenda");
 
@@ -76,6 +92,11 @@ export default function Agenda() {
   const [pessoa, setPessoa] = useState("todos");
   const [formulario, setFormulario] = useState(inicial.novo ? { preenchido: inicial.novo } : null);
   const [aberta, setAberta] = useState(inicial.visita ?? null);
+  // Filtros: tipos marcados (nenhum = todos) e situação.
+  const [tiposFiltro, setTiposFiltro] = useState(() => new Set(inicial.filtroTipo ? [inicial.filtroTipo] : []));
+  const [situacao, setSituacao] = useState("todos");
+  const [escolhendo, setEscolhendo] = useState(false);
+  const [tarefa, setTarefa] = useState(null); // { item } ou { novo: tipo }
 
   // Chegou por um link (lembrete, ficha do imóvel, conversa) com a tela já aberta.
   useEffect(() => {
@@ -83,6 +104,8 @@ export default function Agenda() {
       const e = lerEndereco();
       if (e.novo) setFormulario({ preenchido: e.novo });
       if (e.visita) setAberta(e.visita);
+      // Pelo menu (#agenda sem nada) volta a mostrar todos os tipos.
+      setTiposFiltro(new Set(e.filtroTipo ? [e.filtroTipo] : []));
     };
     window.addEventListener("hashchange", aoMudar);
     return () => window.removeEventListener("hashchange", aoMudar);
@@ -113,8 +136,35 @@ export default function Agenda() {
     p_corretor: pessoa !== "todos" ? pessoa : null,
   })), [desde, ate, pessoa, versao]);
 
+  // Demandas, ligações, reuniões, vistorias e assinaturas do período.
+  const tarefas = useCarregar(async () => exigir(await supabase
+    .from("demandas")
+    .select("*, demanda_participantes(corretor_id), imoveis(referencia, tipo, bairro), corretor:corretores!demandas_responsavel_id_fkey(nome)")
+    .gte("prazo", instanteNoFuso(desde, "00:00"))
+    .lt("prazo", instanteNoFuso(ate, "00:00"))
+    .order("prazo")
+    .limit(1000)).map(itemDaTarefa), [desde, ate, versao]);
+
+  const todos = [
+    ...(lista.dados ?? []).map((v) => ({ ...v, origem: "visita" })),
+    ...(tarefas.dados ?? []).filter((t) => pessoa === "todos" || t.responsavel_id === pessoa || t.participantes.includes(pessoa)),
+  ].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+  const visiveis = todos.filter((v) => (!tiposFiltro.size || tiposFiltro.has(categoriaDo(v))) && (situacao === "todos" || situacaoDo(v) === situacao));
+  const marcarTipo = (id) => setTiposFiltro((atual) => {
+    const novo = new Set(atual);
+    if (novo.has(id)) novo.delete(id);
+    else novo.add(id);
+    return novo;
+  });
+  const abrir = (v) => (v.origem === "demanda" ? setTarefa({ item: v }) : setAberta(v.id));
+  const escolherTipo = (id) => {
+    setEscolhendo(false);
+    if (TIPOS_DE_TAREFA.has(id)) setTarefa({ novo: id });
+    else setFormulario(id === "captacao" ? { tipos: ["captacao"], preenchido: { tipo: "captacao" } } : { tipos: ["aluguel", "venda"] });
+  };
+
   const porDia = new Map();
-  for (const v of lista.dados ?? []) {
+  for (const v of visiveis) {
     const dia = diaIso(v.inicio);
     if (!porDia.has(dia)) porDia.set(dia, []);
     porDia.get(dia).push(v);
@@ -127,24 +177,30 @@ export default function Agenda() {
     return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 10);
   });
   const abrirDia = (dia) => { setReferencia(dia); setVisao("dia"); };
-  const item = (v, compacto = false) => <Compromisso key={v.id} v={v} compacto={compacto} mostrarCorretor aoAbrir={() => setAberta(v.id)} />;
+  const item = (v, compacto = false) => <Compromisso key={v.id} v={v} compacto={compacto} mostrarCorretor aoAbrir={() => abrir(v)} />;
+  // No computador, Dia e Semana viram uma grade de horários; no celular, lista.
+  const celular = useEhCelular();
+  const diasDaSemana = Array.from({ length: 7 }, (_, n) => somarDias(inicioDaSemana(referencia), n));
 
   return (
     <section className="vista" aria-labelledby="t-agenda">
       <div className="cabeca-vista">
         <div>
           <h2 id="t-agenda">Agenda</h2>
-          <p>Visitas, captações e compromissos da equipe. Cada um edita e cancela só o que marcou ou o que é dele.</p>
+          <p>Visitas, captações, demandas, ligações, reuniões, vistorias e assinaturas da equipe, num lugar só. Cada um edita só o que marcou ou o que é dele.</p>
         </div>
+        <button type="button" className="botao botao-agendar" onClick={() => setEscolhendo(true)} disabled={!base.dados}>
+          <span aria-hidden="true">+</span> Novo
+        </button>
       </div>
-      <button type="button" className="botao botao-agendar" onClick={() => setFormulario({})} disabled={!base.dados}>
-        <span aria-hidden="true">+</span> Agendar visita
-      </button>
 
       <div className="barra-calendario">
-        <div className="abas" role="tablist" aria-label="Visão">
-          {VISOES.map(([id, nome]) => <button key={id} type="button" role="tab" className="aba" aria-selected={visao === id} onClick={() => { setVisao(id); if (id === "hoje") setReferencia(hojeIso()); }}>{nome}</button>)}
-        </div>
+        <Segmento
+          rotulo="Visão da agenda"
+          valor={visao}
+          aoMudar={(id) => { setVisao(id); if (id === "hoje") setReferencia(hojeIso()); }}
+          opcoes={VISOES.map(([id, nome]) => ({ id, rotulo: nome }))}
+        />
         {base.dados && (
           <label className="campo campo-pessoa">
             <span className="invisivel">Corretor</span>
@@ -167,20 +223,32 @@ export default function Agenda() {
           </b>
         </div>
       )}
-      <Legenda />
+      <div className="filtros-agenda">
+        <div className="filtro-tipos" role="group" aria-label="Filtrar por tipo">
+          {[...TIPOS_DA_AGENDA, TIPO_POR_ID.get("outro")].map(([id, , curto]) => (
+            <button key={id} type="button" className={`filtro-tipo tipo-${id === "visita" ? "aluguel" : id}`} aria-pressed={tiposFiltro.has(id)} onClick={() => marcarTipo(id)}>
+              <IconeDoTipo id={id} />{curto}
+            </button>
+          ))}
+          {tiposFiltro.size > 0 && <button type="button" className="link-botao pequeno" onClick={() => setTiposFiltro(new Set())}>Mostrar todos</button>}
+        </div>
+        <Segmento rotulo="Situação" valor={situacao} aoMudar={setSituacao} opcoes={SITUACOES.map(([id, rotulo]) => ({ id, rotulo }))} />
+      </div>
 
-      <Erro mensagem={lista.erro || base.erro} />
-      {!lista.dados ? <Carregando /> : (
+      <Erro mensagem={lista.erro || tarefas.erro || base.erro} />
+      {!lista.dados || !tarefas.dados ? <Carregando /> : (
         <>
           {visao === "hoje" && <VisaoHoje porDia={porDia} item={item} />}
-          {visao === "dia" && (
+          {visao === "dia" && !celular && <GradeDeHoras dias={[referencia]} porDia={porDia} aoAbrir={abrir} abrirDia={abrirDia} />}
+          {visao === "semana" && !celular && <GradeDeHoras dias={diasDaSemana} porDia={porDia} aoAbrir={abrir} abrirDia={abrirDia} />}
+          {visao === "dia" && celular && (
             (porDia.get(referencia) ?? []).length
               ? <ul className="lista-compromissos">{porDia.get(referencia).map((v) => item(v))}</ul>
               : <div className="painel"><p className="mudo" style={{ margin: 0 }}>Nada marcado neste dia.</p></div>
           )}
-          {visao === "semana" && (
+          {visao === "semana" && celular && (
             <div className="semana-calendario">
-              {Array.from({ length: 7 }, (_, n) => somarDias(inicioDaSemana(referencia), n)).map((dia, n) => (
+              {diasDaSemana.map((dia, n) => (
                 <div key={dia} className={`coluna-dia ${dia === hojeIso() ? "hoje" : ""}`}>
                   <button type="button" className="cabeca-dia" onClick={() => abrirDia(dia)}>
                     {DIAS_CURTOS[n]} <span className="dado">{rotuloCurto(dia)}</span>
@@ -199,8 +267,19 @@ export default function Agenda() {
           {...base.dados}
           visita={formulario.visita}
           preenchido={formulario.preenchido}
+          tipos={formulario.tipos}
           aoFechar={() => { setFormulario(null); limparEndereco(); }}
           aoSalvar={(id) => { setFormulario(null); limparEndereco(); recarregar(); if (id) setAberta(id); }}
+        />
+      )}
+      {escolhendo && <EscolherTipo aoEscolher={escolherTipo} aoFechar={() => setEscolhendo(false)} />}
+      {tarefa && base.dados && (
+        <FormularioTarefa
+          {...base.dados}
+          item={tarefa.item}
+          tipoInicial={tarefa.novo}
+          aoFechar={() => { setTarefa(null); limparEndereco(); }}
+          aoSalvar={() => { setTarefa(null); limparEndereco(); recarregar(); }}
         />
       )}
       {aberta && !formulario && (
@@ -215,11 +294,89 @@ export default function Agenda() {
   );
 }
 
-function Legenda() {
+// Minutos desde a meia-noite no fuso da imobiliária ("14:30" vira 870).
+const minutosDoDia = (iso) => {
+  const [h, m] = hora(iso).split(":").map(Number);
+  return h * 60 + m;
+};
+const duracaoEmMinutos = (v) => Math.max(30, (new Date(v.fim) - new Date(v.inicio)) / 60000 || 60);
+const ALTURA_DA_HORA = 56;
+
+// Grade de horários (Dia e Semana no computador): cada compromisso é um bloco
+// na altura do horário e do tamanho da duração. Dois no mesmo horário dividem a largura.
+function GradeDeHoras({ dias, porDia, aoAbrir, abrirDia }) {
+  const agora = useAgora(60000);
+  const hoje = hojeIso();
+  const todos = dias.flatMap((d) => porDia.get(d) ?? []);
+  const inicios = todos.map((v) => minutosDoDia(v.inicio));
+  const fins = todos.map((v) => minutosDoDia(v.inicio) + duracaoEmMinutos(v));
+  const primeiraHora = Math.min(8, ...inicios.map((m) => Math.floor(m / 60)));
+  const ultimaHora = Math.min(24, Math.max(18, ...fins.map((m) => Math.ceil(m / 60))));
+  const horas = Array.from({ length: ultimaHora - primeiraHora }, (_, n) => primeiraHora + n);
+  const altura = horas.length * ALTURA_DA_HORA;
+  const topo = (minutos) => ((minutos - primeiraHora * 60) / 60) * ALTURA_DA_HORA;
+  const minutoAgora = minutosDoDia(new Date(agora).toISOString());
+
+  // Divide em faixas os que se cruzam no mesmo dia.
+  const blocosDoDia = (dia) => {
+    const lista = [...(porDia.get(dia) ?? [])].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+    const faixas = [];
+    const blocos = lista.map((v) => {
+      const ini = minutosDoDia(v.inicio);
+      const fim = ini + duracaoEmMinutos(v);
+      let faixa = faixas.findIndex((ate) => ate <= ini);
+      if (faixa < 0) {
+        faixa = faixas.length;
+        faixas.push(fim);
+      } else faixas[faixa] = fim;
+      return { v, ini, fim, faixa };
+    });
+    return blocos.map((b) => ({ ...b, total: Math.max(1, ...blocos.filter((o) => o.ini < b.fim && o.fim > b.ini).map((o) => o.faixa + 1)) }));
+  };
+
   return (
-    <ul className="legenda-agenda" aria-label="Cores por tipo">
-      {Object.entries(TIPOS).map(([id, [, curto]]) => <li key={id} className={`tipo-${id}`}><span aria-hidden="true" />{curto}</li>)}
-    </ul>
+    <div className={`grade-horas ${dias.length === 1 ? "um-dia" : ""}`} style={{ "--colunas": dias.length }}>
+      <div className="grade-horas-cabeca">
+        <span />
+        {dias.map((dia) => (
+          <button key={dia} type="button" className={`grade-horas-dia ${dia === hoje ? "hoje" : ""}`} onClick={() => abrirDia(dia)} disabled={dias.length === 1}>
+            <small>{DIAS_CURTOS[diaDaSemana(dia)]}</small>
+            <b>{Number(dia.slice(8))}</b>
+          </button>
+        ))}
+      </div>
+      <div className="grade-horas-corpo" style={{ height: altura }}>
+        <div className="grade-horas-regua" aria-hidden="true">
+          {horas.map((h) => <span key={h} style={{ top: topo(h * 60) }}>{String(h).padStart(2, "0")}h</span>)}
+        </div>
+        {dias.map((dia) => (
+          <div key={dia} className={`grade-horas-coluna ${dia === hoje ? "hoje" : ""}`}>
+            {horas.map((h) => <i key={h} className="linha-hora" style={{ top: topo(h * 60) }} aria-hidden="true" />)}
+            {dia === hoje && minutoAgora >= primeiraHora * 60 && minutoAgora <= ultimaHora * 60 && (
+              <i className="linha-agora" style={{ top: topo(minutoAgora) }} aria-hidden="true" />
+            )}
+            {blocosDoDia(dia).map(({ v, ini, fim, faixa, total }) => {
+              const curto = fim - ini <= 45;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`bloco-agenda tipo-${v.tipo} ${ativa(v) ? "" : "inativo"} ${curto ? "curto" : ""}`}
+                  style={{ top: topo(ini) + 1, height: Math.max(24, topo(fim) - topo(ini) - 2), left: `calc(${(faixa / total) * 100}% + 2px)`, width: `calc(${100 / total}% - 4px)` }}
+                  onClick={() => aoAbrir(v)}
+                  aria-label={`${nomesDoTipo(v)[0]} às ${hora(v.inicio)}: ${tituloDo(v)}`}
+                  title={`${hora(v.inicio)}–${hora(v.fim)} · ${nomesDoTipo(v)[1]} · ${tituloDo(v)}${v.corretor?.nome ? ` · ${primeiroNome(v.corretor.nome)}` : ""}`}
+                >
+                  <b>{hora(v.inicio)} · {nomesDoTipo(v)[1]}</b>
+                  {!curto && <span>{tituloDo(v)}</span>}
+                  {!curto && v.corretor?.nome && <small>{primeiroNome(v.corretor.nome)}{v.cliente_nome ? ` · ${v.cliente_nome}` : ""}</small>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -284,12 +441,14 @@ function Compromisso({ v, compacto, mostrarCorretor, aoAbrir }) {
   const [nomeStatus, cor] = STATUS[v.status] ?? [v.status, "pendente"];
   return (
     <li className={`compromisso tipo-${v.tipo} ${ativa(v) ? "" : "inativo"} ${compacto ? "compacto" : ""}`}>
-      <button type="button" onClick={aoAbrir} aria-label={`${TIPOS[v.tipo]?.[0]} às ${hora(v.inicio)}: ${tituloDo(v)}`}>
+      <button type="button" onClick={aoAbrir} aria-label={`${nomesDoTipo(v)[0]} às ${hora(v.inicio)}: ${tituloDo(v)}`}>
         <span className="hora-compromisso dado">{hora(v.inicio)}</span>
-        <span className="titulo-compromisso">{compacto ? tituloDo(v) : <><b>{TIPOS[v.tipo]?.[1]}</b> · {tituloDo(v)}</>}</span>
+        <span className="titulo-compromisso">{compacto ? tituloDo(v) : <><IconeDoTipo id={categoriaDo(v)} /><b>{nomesDoTipo(v)[1]}</b> · {tituloDo(v)}</>}</span>
         {!compacto && (
           <span className="info-compromisso">
             {v.cliente_nome && <span>{v.cliente_nome}</span>}
+            {v.origem === "demanda" && v.contato && <span>{v.contato}</span>}
+            {v.origem === "demanda" && v.imoveis && <span className="mudo">{nomeDoImovel(v.imoveis)}</span>}
             {mostrarCorretor && <span className="mudo">{v.corretor?.nome ? primeiroNome(v.corretor.nome) : "sem corretor"}</span>}
             <span className={`etiqueta ${cor}`}>{nomeStatus}</span>
             {v.retorno && <span className="etiqueta pronto">{RETORNOS.find(([id]) => id === v.retorno)?.[1]}</span>}
@@ -448,12 +607,15 @@ function DetalhesDaVisita({ id, aoFechar, aoEditar, aoMudar }) {
 
 const TELEFONE_VALIDO = (t) => { const d = t.replace(/\D/g, ""); return d.length >= 10 && d.length <= 13; };
 
-function FormularioCompromisso({ equipe, imoveis, visita, preenchido, aoFechar, aoSalvar }) {
+function FormularioCompromisso({ equipe, imoveis, visita, preenchido, tipos, aoFechar, aoSalvar }) {
   const { eu, souGestor } = useSessao();
   const editando = !!visita;
+  // Pelo "+ Novo" vem só o tipo escolhido (visita: aluguel ou venda; captação).
+  const tiposDoFormulario = tipos ?? Object.keys(TIPOS);
   const [tipo, setTipo] = useState(() => {
     if (visita) return visita.tipo;
     if (TIPOS[preenchido?.tipo]) return preenchido.tipo;
+    if (tipos?.length === 1) return tipos[0];
     const i = imoveis.find((x) => x.codigo === preenchido?.imovel);
     return i && !i.locacao && i.venda ? "venda" : "aluguel";
   });
@@ -602,7 +764,7 @@ function FormularioCompromisso({ equipe, imoveis, visita, preenchido, aoFechar, 
     <Janela titulo={editando ? "Editar compromisso" : "Agendar"} aoFechar={aoFechar}>
       <form className="formulario" onSubmit={salvar}>
         <div className="seletor-tipo" role="radiogroup" aria-label="Tipo">
-          {Object.entries(TIPOS).map(([id, [, curto]]) => (
+          {Object.entries(TIPOS).filter(([id]) => tiposDoFormulario.includes(id) || id === tipo).map(([id, [, curto]]) => (
             <button key={id} type="button" role="radio" aria-checked={tipo === id} className={`tipo-${id}`} onClick={() => trocarTipo(id)}>{curto}</button>
           ))}
         </div>

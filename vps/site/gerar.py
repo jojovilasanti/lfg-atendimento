@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -41,6 +42,8 @@ SECOES_PADRAO = [
     {"id": "destaques", "visivel": True, "titulo": "Imóveis em destaque"},
     {"id": "empreendimentos", "visivel": True, "titulo": "Lançamentos e empreendimentos"},
     {"id": "numeros", "visivel": True},
+    {"id": "bairros", "visivel": True, "titulo": "Bairros para começar"},
+    {"id": "chamadas", "visivel": True},
     {"id": "sobre", "visivel": True, "titulo": ""},
     {"id": "equipe", "visivel": True, "titulo": "Nossa equipe"},
 ]
@@ -48,6 +51,7 @@ SECOES_PADRAO = [
 TIPOS = {
     "CASA": "Casa", "APARTAMENTO": "Apartamento", "TERRENO": "Terreno", "CHACARA": "Chácara", "SALAO": "Salão",
     "BARRACAO": "Barracão", "SALA": "Sala", "GALPAO": "Galpão", "PONTO": "Ponto comercial", "AREA": "Área", "COMERCIAL": "Comercial",
+    "TWO STORY HOUSE": "Sobrado", "SOBRADO": "Sobrado",
 }
 COMODIDADES = {
     "Piscina": "Piscina", "Arealazer": "Área de lazer", "Varandagourmet": "Varanda gourmet", "Gourmet": "Espaço gourmet",
@@ -180,9 +184,12 @@ def fundo_da_abertura(config, imagem):
     forca = abertura(config)["escurecer"] / 100
     escura = rgb(misturar(cor(config, "principal"), "#000000", 0.5))
     principal = rgb(cor(config, "principal"))
+    # Aspas, parênteses, barra invertida e espaços viram %xx: o endereço não
+    # consegue sair do url('...') e injetar CSS (auditoria de 01/12/2026, 12).
+    imagem_css = urllib.parse.quote(str(imagem), safe=":/?&=%#@+,;~-._!*$")
     return (
         f' style="background-image: linear-gradient(100deg, rgba({escura[0]},{escura[1]},{escura[2]},{forca:.2f}) 20%, '
-        f"rgba({principal[0]},{principal[1]},{principal[2]},{forca * 0.6:.2f})), url('{e(imagem)}')\""
+        f"rgba({principal[0]},{principal[1]},{principal[2]},{forca * 0.6:.2f})), url('{e(imagem_css)}')\""
     )
 
 
@@ -207,6 +214,62 @@ def area(imovel):
 
 def metros(valor):
     return f"{int(round(valor)):,}".replace(",", ".") + " m²"
+
+
+# Ícones simples (traço) para os dados do imóvel.
+ICONES = {
+    "quartos": '<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M5 10V6h14v4"/>',
+    "suites": '<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M5 10V6h14v4M15 6v4"/>',
+    "banheiros": '<path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3zM6 12V6a2 2 0 0 1 4 0"/>',
+    "vagas": '<path d="M5 17h14M6 17l1.5-6h9L18 17M8 17v2M16 17v2"/>',
+    "area": '<path d="M4 4h16v16H4zM4 9h5M15 20v-5"/>',
+    "terreno": '<path d="M3 20l6-10 4 6 3-4 5 8z"/>',
+    "local": '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    "fotos": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    "camera": '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    "agenda": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    "zap": '<path d="M12 3a9 9 0 0 0-7.8 13.4L3 21l4.7-1.2A9 9 0 1 0 12 3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-1.8-1.8l.8-1-1-2z"/>',
+    "filtro": '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    "coracao": '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>',
+}
+
+
+def icone(nome, classe="icone"):
+    return f'<svg class="{classe}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONES[nome]}</svg>'
+
+
+PREPOSICAO_NA = {"vila", "chácara", "chacara", "cidade", "colônia", "colonia", "fazenda", "rua", "avenida", "estância", "estancia"}
+
+
+def no_bairro(bairro):
+    """"no Centro", "na Vila Glória": a preposição certa antes do bairro."""
+    bairro = (bairro or "").strip()
+    if not bairro:
+        return ""
+    return f"{'na' if bairro.split()[0].lower() in PREPOSICAO_NA else 'no'} {bairro}"
+
+
+def miolo_do_titulo(imovel):
+    """"Casa com 3 suítes", "Terreno de 360 m²": o que é o imóvel, sem o bairro."""
+    tipo = nome_tipo(imovel.get("tipo"))
+    quartos = int(imovel.get("dormitorios") or 0)
+    suites = int(imovel.get("suites") or 0)
+    if imovel.get("tipo") in ("TERRENO", "AREA", "CHACARA"):
+        tamanho = numero(imovel.get("area_terreno")) or area(imovel)
+        return f"{tipo} de {metros(tamanho)}" if tamanho else tipo
+    if quartos:
+        if suites and suites >= quartos:
+            return f"{tipo} com {suites} suíte{'s' if suites != 1 else ''}"
+        return f"{tipo} com {quartos} quarto{'s' if quartos != 1 else ''}"
+    if area(imovel):
+        return f"{tipo} de {metros(area(imovel))}"
+    return tipo
+
+
+def titulo_do_imovel(imovel):
+    """Título curto e claro, montado dos dados (o título do Univen é longo e varia muito).
+    Ex.: "Casa com 3 suítes no Alphaville", "Terreno de 360 m² no Jardim Noroeste"."""
+    return f"{miolo_do_titulo(imovel)} {no_bairro(imovel.get('bairro'))}".strip()
 
 
 def caminho_do_imovel(imovel):
@@ -290,9 +353,16 @@ def cartao_da_equipe(pessoa):
 MAXIMO_SEM_CARROSSEL = 4
 
 
+def equipe_em_destaque():
+    """Só quem tem o "Destaque no site" ligado no painel (Configurações → Equipe).
+    As páginas /corretor/<slug> continuam para todos os ativos."""
+    return [p for p in EQUIPE if p.get("destaque", True) is not False]
+
+
 def secao_equipe(titulo):
-    cartoes = "".join(cartao_da_equipe(p) for p in EQUIPE)
-    if len(EQUIPE) <= MAXIMO_SEM_CARROSSEL:
+    pessoas = equipe_em_destaque()
+    cartoes = "".join(cartao_da_equipe(p) for p in pessoas)
+    if len(pessoas) <= MAXIMO_SEM_CARROSSEL:
         corpo = f'<ul class="grade-equipe">{cartoes}</ul>'
     else:
         corpo = f"""<div class="carrossel" data-carrossel>
@@ -338,21 +408,192 @@ def paragrafos(texto):
     return "".join(f"<p>{e(p).replace(chr(10), '<br>')}</p>" for p in re.split(r"\n\s*\n", (texto or "").strip()) if p.strip())
 
 
-def pagina(config, versao, titulo, descricao, corpo, imagem=None, barra_movel="", caminho="/", tipo_og="website"):
+# --- Onde estamos (rodapé) e botões flutuantes ------------------------------
+# Tudo vem da tela Site do painel (Dados e contatos). Rede sem link ou desligada
+# não aparece; o mapa sai do endereço do escritório.
+
+# [id, nome, cor da rede, desenho do ícone]
+REDES_SOCIAIS = [
+    ("facebook", "Facebook", "#1877F2",
+     '<path fill="currentColor" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z"/>'),
+    ("instagram", "Instagram", "#E4405F",
+     '<rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/>'),
+    ("youtube", "YouTube", "#FF0000",
+     '<path fill="currentColor" d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/>'),
+    ("tiktok", "TikTok", "#111111",
+     '<path fill="currentColor" d="M16.6 3c.3 2.1 1.6 3.6 3.9 3.8v3a7 7 0 0 1-3.9-1.2v6.2A5.8 5.8 0 1 1 10.8 9v3.1a2.8 2.8 0 1 0 2 2.7V3z"/>'),
+]
+ICONE_ZAP_CHEIO = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>'
+ICONES_DO_RODAPE = {
+    "telefone": '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+    "email": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    "creci": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14 10h4M14 13h3"/>',
+    "relogio": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "rota": '<path d="M9 18 3 21V6l6-3 6 3 6-3v15l-6 3-6-3zM9 3v15M15 6v15"/>',
+}
+
+
+def icone_do_rodape(nome):
+    return f'<svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONES_DO_RODAPE[nome]}</svg>'
+
+
+def redes_ativas(config):
+    ligadas = config.get("redes_ligadas") or {}
+    return [(rid, nome, cor, desenho, so_https(config.get(rid))) for rid, nome, cor, desenho in REDES_SOCIAIS
+            if so_https(config.get(rid)) and ligadas.get(rid, True) is not False]
+
+
+def icone_da_rede(desenho):
+    return f'<svg viewBox="0 0 24 24" aria-hidden="true">{desenho}</svg>'
+
+
+def mensagem_do_whatsapp(config):
+    padrao = f"Olá! Vim pelo site da {config.get('nome') or 'imobiliária'} e gostaria de mais informações."
+    return (config.get("mensagem_whatsapp") or "").strip() or padrao
+
+
+def link_do_telefone(config, telefone):
+    """Celular (9 dígitos depois do DDD) abre o WhatsApp; fixo abre a ligação."""
+    digitos = re.sub(r"\D", "", telefone)
+    if digitos.startswith("55") and len(digitos) > 11:
+        digitos = digitos[2:]
+    if len(digitos) == 11 and digitos[2] == "9":
+        texto = urllib.parse.quote(mensagem_do_whatsapp(config))
+        return f"https://wa.me/55{digitos}?text={texto}", True
+    return f"tel:+55{digitos}", False
+
+
+def onde_estamos(config, conversa):
     nome = config.get("nome") or "Imobiliária"
-    logo = so_https(config.get("logo_url")) or f"/logo-lfg.png?v={versao}"
-    base = (config.get("endereco_site") or "").rstrip("/")
-    telefones = "".join(f'<li><a href="tel:+55{re.sub(chr(92) + "D", "", t)}">{e(t)}</a></li>' for t in config.get("telefones") or [])
-    redes = "".join(
-        f'<li><a href="{e(so_https(config.get(rede)))}" rel="noopener" target="_blank">{rotulo}</a></li>'
-        for rede, rotulo in (("instagram", "Instagram"), ("facebook", "Facebook")) if so_https(config.get(rede))
+    endereco = (config.get("endereco") or "").strip()
+    busca = urllib.parse.quote(endereco)
+    mostrar_mapa = bool(endereco) and config.get("mostrar_mapa", True) is not False
+    mapa = (
+        f"""<div class="onde-mapa"><iframe title="Mapa: {e(endereco)}" src="https://www.google.com/maps?q={busca}&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>"""
+        if mostrar_mapa else ""
     )
-    email = f'<li><a href="mailto:{e(config["email"])}">{e(config["email"])}</a></li>' if config.get("email") else ""
+    itens = []
+    if endereco:
+        itens.append(f'<li>{icone("local")}<span>{e(endereco)}</span></li>')
+    if config.get("creci"):
+        itens.append(f'<li>{icone_do_rodape("creci")}<span>{e(config["creci"])}</span></li>')
+    telefones = []
+    for t in config.get("telefones") or []:
+        link, zap = link_do_telefone(config, t)
+        alvo = ' rel="noopener" target="_blank"' if zap else ""
+        telefones.append(f'<a href="{e(link)}"{alvo}>{e(t)}{" <small>WhatsApp</small>" if zap else ""}</a>')
+    if telefones:
+        itens.append(f'<li>{icone_do_rodape("telefone")}<span class="onde-telefones">{"".join(telefones)}</span></li>')
+    if config.get("email"):
+        itens.append(f'<li>{icone_do_rodape("email")}<span><a href="mailto:{e(config["email"])}">{e(config["email"])}</a></span></li>')
+    if config.get("horario"):
+        itens.append(f'<li>{icone_do_rodape("relogio")}<span>{e(config["horario"])}</span></li>')
+    redes = redes_ativas(config)
+    siga = (
+        '<div class="onde-redes"><span>Siga-nos:</span>'
+        + "".join(f'<a href="{e(url)}" rel="noopener" target="_blank" aria-label="{nome_rede}" title="{nome_rede}">{icone_da_rede(desenho)}</a>'
+                  for _, nome_rede, _, desenho, url in redes)
+        + "</div>"
+    ) if redes else ""
+    botoes = (
+        f"""<div class="onde-botoes">
+        <a class="botao" href="https://www.google.com/maps/dir/?api=1&amp;destination={busca}" rel="noopener" target="_blank">{icone_do_rodape("rota")}Como chegar</a>
+        <a class="botao claro" href="https://waze.com/ul?q={busca}&amp;navigate=yes" rel="noopener" target="_blank">Abrir no Waze</a>
+      </div>"""
+        if endereco else ""
+    )
+    rodape = texto_extra(config, "rodape")
+    cnpj = (config.get("cnpj") or "").strip()
+    linha_final = " · ".join(x for x in [f"CNPJ {e(cnpj)}" if cnpj else "", f"© {date.today().year} {e(nome)} – Todos os direitos reservados"] if x)
+    return f"""<footer class="rodape onde-estamos">
+  <div class="largura onde-grade{'' if mapa else ' sem-mapa'}">
+    {mapa}
+    <div class="onde-info">
+      <h2>Onde estamos?</h2>
+      <ul class="onde-lista">{''.join(itens)}</ul>
+      {botoes}
+      {siga}
+      {f'<p class="rodape-texto">{e(rodape)}</p>' if rodape else ''}
+    </div>
+  </div>
+  <div class="onde-base"><div class="largura">{linha_final}</div></div>
+</footer>"""
+
+
+def botoes_flutuantes(config, texto=None, clique=None, com_barra=False):
+    """WhatsApp redondo no canto e a coluna de redes na lateral (só no computador)."""
+    opcoes = config.get("flutuantes") or {}
+    partes = []
+    redes = redes_ativas(config)
+    if opcoes.get("redes", True) is not False and redes:
+        partes.append(
+            '<nav class="redes-flutuantes" aria-label="Redes sociais">'
+            + "".join(f'<a href="{e(url)}" rel="noopener" target="_blank" aria-label="{nome}" title="{nome}" style="--cor-rede: {cor}">{icone_da_rede(desenho)}</a>'
+                      for _, nome, cor, desenho, url in redes)
+            + "</nav>"
+        )
+    if opcoes.get("whatsapp", True) is not False and re.sub(r"\D", "", config.get("whatsapp") or ""):
+        link = link_whatsapp(config, texto or mensagem_do_whatsapp(config))
+        marca_clique = f' data-clique="{e(clique)}"' if clique else ""
+        partes.append(
+            f'<a class="zap-flutuante{" com-barra" if com_barra else ""}" href="{e(link)}" rel="noopener" target="_blank" aria-label="Fale conosco no WhatsApp"{marca_clique}>'
+            f'{ICONE_ZAP_CHEIO}<span class="zap-balao" aria-hidden="true">Fale conosco</span></a>'
+        )
+    return "".join(partes)
+
+
+# Temas sazonais ligados no painel (Site → Aparência). O site.js carrega o arquivo
+# tema-<nome>.js/.css só depois da página aberta; desligado, nada a mais é baixado.
+TEMAS_SAZONAIS = ("natal",)
+# Cada tema tem o seu favicon: favicon-<tema>-32/48/180.png (180 é o atalho do iPhone).
+TAMANHOS_DO_FAVICON = (32, 48, 180)
+
+
+def icones_da_aba(config, aparencia, versao):
+    """Favicon da aba: o do tema sazonal ligado ou o de sempre (cores do site)."""
+    marca = tema_sazonal(config)
+    if not marca:
+        return f'<link rel="icon" href="{e(aparencia["icone"])}">'
+    nome = re.search(r'data-tema="([a-z]+)"', marca).group(1)
+    return (
+        f'<link rel="icon" type="image/png" sizes="32x32" href="/favicon-{nome}-32.png?v={versao}">\n'
+        f'<link rel="icon" type="image/png" sizes="48x48" href="/favicon-{nome}-48.png?v={versao}">\n'
+        f'<link rel="apple-touch-icon" href="/favicon-{nome}-180.png?v={versao}">'
+    )
+
+
+def tema_sazonal(config):
+    """Marca no <html> o tema ligado e até quando vale (o navegador também confere a data)."""
+    nome = str(config.get("tema_sazonal") or "")
+    if nome not in TEMAS_SAZONAIS:
+        return ""
+    ate = str(config.get("tema_ate") or "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ate):
+        ate = ""
+    if ate and ate < date.today().isoformat():
+        return ""
+    return f' data-tema="{nome}"' + (f' data-tema-ate="{ate}"' if ate else "")
+
+
+def pagina(config, versao, titulo, descricao, corpo, imagem=None, barra_movel="", caminho="/", tipo_og="website", capa=False, zap_texto=None, zap_clique=None):
+    nome = config.get("nome") or "Imobiliária"
+    logo_propria = so_https(config.get("logo_url"))
+    # Na página inicial o topo fica por cima da foto: usa a logo branca da LFG.
+    capa = capa and not logo_propria
+    logo = logo_propria or (f"/logo-lfg-branca.png?v={versao}" if capa else f"/logo-lfg.png?v={versao}")
+    itens_do_menu = [("/comprar/", "Comprar"), ("/alugar/", "Alugar")]
+    if EMPREENDIMENTOS:
+        itens_do_menu.append(("/empreendimentos/", "Empreendimentos"))
+    itens_do_menu += [("/sobre/", "Sobre"), ("/contato/", "Contato")]
+    atual = href(caminho)
+    links_do_menu = "\n      ".join(
+        f'<a href="{c}"{" aria-current=" + chr(34) + "page" + chr(34) if atual.startswith(c) else ""}>{r}</a>' for c, r in itens_do_menu
+    )
+    base = (config.get("endereco_site") or "").rstrip("/")
     conversa = link_whatsapp(config, f"Olá! Vim pelo site da {nome}.")
     aparencia = tema(config)
-    rodape = texto_extra(config, "rodape")
     return f"""<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR"{tema_sazonal(config)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -369,7 +610,7 @@ def pagina(config, versao, titulo, descricao, corpo, imagem=None, barra_movel=""
 {f'<meta property="og:url" content="{e(base + href(caminho))}">' if base else ''}
 {f'<meta property="og:image" content="{e(imagem)}">' if imagem else ''}
 {f'<meta name="twitter:card" content="summary_large_image">' if imagem else ''}
-<link rel="icon" href="{e(aparencia['icone'])}">
+{icones_da_aba(config, aparencia, versao)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{e(aparencia['fontes'])}">
@@ -378,63 +619,59 @@ def pagina(config, versao, titulo, descricao, corpo, imagem=None, barra_movel=""
 </head>
 <body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-<header class="topo">
+<header class="topo{' sobre-capa' if capa else ''}" data-topo>
   <div class="largura topo-linha">
-    <a class="marca" href="/"><img src="{e(logo)}" alt="{e(nome)}" height="40"></a>
-    <nav aria-label="Principal">
-      <a href="/comprar/">Comprar</a>
-      <a href="/alugar/">Alugar</a>
-      {'<a href="/empreendimentos/">Empreendimentos</a>' if EMPREENDIMENTOS else ''}
-      <a href="/sobre/">Sobre</a>
-      <a href="/contato/">Contato</a>
+    <a class="marca" href="/"><img src="{e(logo)}" alt="{e(nome)}" height="40"{'' if logo_propria else f' data-logo-branca="/logo-lfg-branca.png?v={versao}"'}></a>
+    <nav class="menu-principal" id="menu-principal" aria-label="Principal">
+      {links_do_menu}
+      <a class="botao zap menu-zap" href="{e(conversa)}" rel="noopener" target="_blank">{icone('zap')}Falar no WhatsApp</a>
     </nav>
     <a class="botao topo-botao" href="{e(conversa)}" rel="noopener" target="_blank">{e(botao(config, 'topo'))}</a>
+    <button class="menu-botao" type="button" aria-expanded="false" aria-controls="menu-principal" data-menu><span class="menu-risco" aria-hidden="true"></span><span class="invisivel">Abrir o menu</span></button>
   </div>
 </header>
 <main id="conteudo">
 {corpo}
 </main>
-<footer class="rodape">
-  <div class="largura rodape-grade">
-    <div>
-      <b class="rodape-nome">{e(nome)}</b>
-      <p>{e(config.get('creci'))}</p>
-      {f'<p class="rodape-texto">{e(rodape)}</p>' if rodape else ''}
-    </div>
-    <div>
-      <b>Escritório</b>
-      <p>{e(config.get('endereco'))}</p>
-      <p>{e(config.get('horario'))}</p>
-    </div>
-    <div>
-      <b>Fale com a gente</b>
-      <ul>
-        <li><a href="{e(conversa)}" rel="noopener" target="_blank">WhatsApp</a></li>
-        {telefones}{email}{redes}
-      </ul>
-    </div>
-  </div>
-</footer>
+{onde_estamos(config, conversa)}
 {barra_movel}
+{botoes_flutuantes(config, zap_texto, zap_clique, com_barra=bool(barra_movel))}
 <script src="/site.js?v={versao}" defer></script>
 </body>
 </html>
 """
 
 
-def cartao(imovel, finalidade=None):
+def dados_do_cartao(imovel):
+    """Quartos, vagas e área com ícone, numa linha só."""
+    itens = []
+    if imovel.get("dormitorios"):
+        n = imovel["dormitorios"]
+        itens.append(("quartos", f"{n} quarto{'s' if n != 1 else ''}"))
+    if imovel.get("vagas"):
+        n = imovel["vagas"]
+        itens.append(("vagas", f"{n} vaga{'s' if n != 1 else ''}"))
+    if area(imovel):
+        itens.append(("area", metros(area(imovel))))
+    return "".join(f"<span>{icone(i)}{e(t)}</span>" for i, t in itens)
+
+
+def cartao(imovel, finalidade=None, ordem=0):
     foto = so_https(imovel.get("foto_mini")) or so_https(imovel.get("foto_principal"))
     imagem = (
         f'<img src="{e(foto)}" alt="{e(nome_tipo(imovel.get("tipo")))} em {e(imovel.get("bairro"))}" loading="lazy" decoding="async">'
         if foto else '<span class="sem-foto">Sem foto</span>'
     )
+    total_fotos = len(imovel.get("fotos") or [])
+    qtd = f'<span class="cartao-qtd">{icone("camera")}{total_fotos}</span>' if total_fotos > 1 else ""
     valor = numero(imovel.get("valor_locacao" if finalidade == "locacao" else "valor_venda")) or 0
-    return f"""<a class="cartao" href="{e(href(caminho_do_imovel(imovel)))}" data-tipo="{e(imovel.get('tipo'))}" data-bairro="{e(imovel.get('bairro'))}" data-valor="{int(valor)}" data-quartos="{imovel.get('dormitorios') or 0}">
-  <span class="cartao-foto">{imagem}{marca_dagua(imovel) if foto else ''}</span>
+    return f"""<a class="cartao" href="{e(href(caminho_do_imovel(imovel)))}" data-tipo="{e(imovel.get('tipo'))}" data-bairro="{e(imovel.get('bairro'))}" data-valor="{int(valor)}" data-quartos="{imovel.get('dormitorios') or 0}" data-ordem="{ordem}">
+  <span class="cartao-foto">{imagem}{marca_dagua(imovel) if foto else ''}{qtd}</span>
   <span class="cartao-corpo">
+    <span class="cartao-bairro">{e(imovel.get('bairro'))}</span>
+    <span class="cartao-titulo">{e(miolo_do_titulo(imovel))}</span>
     <b class="cartao-preco">{e(preco_do_imovel(imovel, finalidade))}</b>
-    <span class="cartao-local">{e(nome_tipo(imovel.get('tipo')))} · {e(imovel.get('bairro'))}</span>
-    <span class="cartao-dados">{e(' · '.join(resumo_do_imovel(imovel)))}</span>
+    <span class="cartao-dados">{dados_do_cartao(imovel)}</span>
     <span class="cartao-ref">{e(imovel.get('referencia'))}</span>
   </span>
 </a>"""
@@ -479,69 +716,231 @@ def secoes_da_inicial(config):
         depois = next((n + 1 for n, s in enumerate(escolhidas) if s["id"] == "destaques"), 0)
         escolhidas.insert(depois, dict(conhecidas["empreendimentos"]))
         vistas.add("empreendimentos")
+    if escolhidas:
+        # Seções novas que o painel ainda não lista entram perto de onde fazem sentido.
+        for nova, vizinha, depois in (("bairros", "numeros", True), ("chamadas", "sobre", False)):
+            if nova in vistas:
+                continue
+            posicao = next((n + (1 if depois else 0) for n, s in enumerate(escolhidas) if s["id"] == vizinha), len(escolhidas))
+            escolhidas.insert(posicao, dict(conhecidas[nova]))
+            vistas.add(nova)
     return [s for s in escolhidas + [s for s in SECOES_PADRAO if s["id"] not in vistas] if s.get("visivel", True)]
+
+
+PLURAL_DO_TIPO = {"CASA": "Casas", "APARTAMENTO": "Apartamentos", "TERRENO": "Terrenos", "CHACARA": "Chácaras", "COMERCIAL": "Imóveis comerciais", "SOBRADO": "Sobrados"}
+VALORES_DA_BUSCA = {
+    "venda": [300000, 500000, 800000, 1000000, 1500000, 2000000, 3000000],
+    "locacao": [1000, 1500, 2000, 2500, 3500, 5000, 8000],
+}
+
+
+def valor_curto(valor):
+    """R$ 500 mil, R$ 1,5 milhão, R$ 2.500."""
+    if valor >= 1000000:
+        milhoes = valor / 1000000
+        texto = f"{milhoes:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+        return f"R$ {texto} {'milhão' if milhoes < 2 else 'milhões'}"
+    if valor >= 100000:
+        return f"R$ {valor // 1000} mil"
+    return reais(valor)
+
+
+def opcoes_de_valor(finalidade):
+    return '<option value="">Qualquer valor</option>' + "".join(
+        f'<option value="{v}">{e(valor_curto(v))}</option>' for v in VALORES_DA_BUSCA[finalidade]
+    )
+
+
+def busca_da_inicial(config, imoveis):
+    tipos = sorted({i["tipo"] for i in imoveis if i.get("tipo")}, key=nome_tipo)
+    bairros = sorted({i["bairro"] for i in imoveis if i.get("bairro")})
+    contagem = {}
+    for i in imoveis:
+        if i.get("venda") and i.get("tipo") in PLURAL_DO_TIPO:
+            contagem[i["tipo"]] = contagem.get(i["tipo"], 0) + 1
+    atalhos = [
+        f'<a class="procura-atalho" href="/comprar/?tipo={e(urllib.parse.quote(t))}">{e(PLURAL_DO_TIPO[t])}</a>'
+        for t, _ in sorted(contagem.items(), key=lambda x: -x[1])[:3]
+    ]
+    if any(i.get("venda") and (i.get("dormitorios") or 0) >= 3 for i in imoveis):
+        atalhos.append('<a class="procura-atalho" href="/comprar/?quartos=3">3 quartos ou mais</a>')
+    if any(i.get("locacao") and 0 < (numero(i.get("valor_locacao")) or 0) <= 2500 for i in imoveis):
+        atalhos.append('<a class="procura-atalho" href="/alugar/?valor=2500">Aluguel até R$ 2.500</a>')
+    lancamentos = '<a class="procura-aba" href="/empreendimentos/">Lançamentos</a>' if EMPREENDIMENTOS else ""
+    valores = html.escape(json.dumps({"venda": opcoes_de_valor("venda"), "locacao": opcoes_de_valor("locacao")}, ensure_ascii=False), quote=True)
+    return f"""<form class="procura" action="/comprar/" method="get" data-busca data-valores="{valores}">
+      <fieldset class="procura-abas">
+        <legend class="invisivel">O que você procura</legend>
+        <label><input type="radio" name="finalidade" value="/comprar/" data-tipo-valor="venda" checked><span class="procura-aba">Comprar</span></label>
+        <label><input type="radio" name="finalidade" value="/alugar/" data-tipo-valor="locacao"><span class="procura-aba">Alugar</span></label>
+        {lancamentos}
+      </fieldset>
+      <div class="procura-campos">
+        <label class="procura-campo"><span>Bairro</span><select name="bairro"><option value="">Todos os bairros</option>{opcoes(bairros)}</select></label>
+        <label class="procura-campo"><span>Tipo</span><select name="tipo"><option value="">Todos os tipos</option>{opcoes(tipos, nome_tipo)}</select></label>
+        <label class="procura-campo"><span>Até</span><select name="valor">{opcoes_de_valor("venda")}</select></label>
+        <button class="botao procura-botao" type="submit">{e(botao(config, 'busca'))}</button>
+      </div>
+      {f'<div class="procura-atalhos" aria-label="Buscas rápidas">{"".join(atalhos)}</div>' if atalhos else ''}
+    </form>"""
+
+
+def selo_da_capa(config):
+    partes = ["Campo Grande (MS)"]
+    if config.get("creci"):
+        partes.append(str(config["creci"]))
+    return " · ".join(partes)
+
+
+def capa_da_inicial(config, fundo, chamada):
+    opcoes_abertura = abertura(config)
+    forca = opcoes_abertura["escurecer"] / 100
+    r, g, b = rgb(misturar(cor(config, "principal"), "#000000", 0.5))
+    foto = f'<img class="capa-foto" src="{e(fundo)}" alt="" fetchpriority="high" decoding="async">' if fundo else ""
+    return f"""<section class="capa{' centro' if opcoes_abertura['centro'] else ''}" style="--capa-cor: {r}, {g}, {b}; --capa-forca: {forca:.2f}">
+  {foto}
+  <div class="largura capa-miolo">
+    <p class="capa-selo">{e(selo_da_capa(config))}</p>
+    <h1 data-revelar>{e(config.get('titulo'))}</h1>
+    {f'<p class="capa-sub">{e(config.get("subtitulo"))}</p>' if config.get('subtitulo') else ''}
+    {chamada}
+  </div>
+</section>"""
+
+
+def bairros_em_destaque(imoveis, limite=4):
+    grupos = {}
+    for i in imoveis:
+        if i.get("bairro"):
+            grupos.setdefault(i["bairro"], []).append(i)
+    escolhidos = []
+    for bairro, lista in sorted(grupos.items(), key=lambda x: (-len(x[1]), x[0])):
+        # Casas com muitas fotos costumam ter a fachada de verdade na capa; apartamento
+        # de lançamento às vezes abre com a arte do empreendimento.
+        ordem_do_tipo = {"CASA": 0, "SOBRADO": 0, "TWO STORY HOUSE": 0, "APARTAMENTO": 1}
+        com_foto = sorted(
+            (i for i in lista if so_https(i.get("foto_principal"))),
+            key=lambda i: (ordem_do_tipo.get(i.get("tipo"), 2), -len(i.get("fotos") or [])),
+        )
+        if len(lista) < 3 or not com_foto:
+            continue
+        venda = sum(1 for i in lista if i.get("venda"))
+        escolhidos.append({
+            "bairro": bairro,
+            "total": len(lista),
+            "foto": so_https(com_foto[0].get("foto_mini")) or so_https(com_foto[0].get("foto_principal")),
+            "imovel": com_foto[0],
+            "caminho": "/comprar/" if venda * 2 >= len(lista) else "/alugar/",
+        })
+        if len(escolhidos) >= limite:
+            break
+    return escolhidos
+
+
+def secao_bairros(titulo, imoveis):
+    bairros = bairros_em_destaque(imoveis)
+    if len(bairros) < 3:
+        return ""
+    itens = "".join(
+        f"""<a class="bairro-item" href="{b['caminho']}?bairro={e(urllib.parse.quote(b['bairro']))}">
+      <img src="{e(b['foto'])}" alt="" loading="lazy" decoding="async">{marca_dagua(b['imovel'])}
+      <span class="bairro-texto"><b>{e(b['bairro'])}</b><small>{b['total']} imóve{'is' if b['total'] != 1 else 'l'}</small></span>
+    </a>"""
+        for b in bairros
+    )
+    return f"""<section class="largura secao sobe">
+  <div class="secao-cabeca">
+    <div><h2>{e(titulo)}</h2><p class="secao-sub">Os bairros com mais opções hoje. Toque para ver o que está disponível.</p></div>
+    <a href="/comprar/">Ver todos</a>
+  </div>
+  <div class="bairros-sanfona">{itens}</div>
+</section>"""
+
+
+def faixa_de_numeros(imoveis):
+    venda = sum(1 for i in imoveis if i.get("venda"))
+    locacao = sum(1 for i in imoveis if i.get("locacao"))
+    bairros = len({i["bairro"] for i in imoveis if i.get("bairro")})
+    itens = [
+        ("/comprar/", venda, "imóveis para comprar"),
+        ("/alugar/", locacao, "imóveis para alugar"),
+    ]
+    if EMPREENDIMENTOS:
+        n = len(EMPREENDIMENTOS)
+        itens.append(("/empreendimentos/", n, "lançamento" if n == 1 else "lançamentos"))
+    itens.append((None, bairros, "bairros com imóveis"))
+    html_itens = "".join(
+        (f'<a class="numero-item" href="{c}">' if c else '<div class="numero-item">')
+        + f'<b data-contar="{n}">{n}</b><small>{e(t)}</small>'
+        + ("</a>" if c else "</div>")
+        for c, n, t in itens
+    )
+    return f"""<section class="faixa-numeros"><div class="largura numeros-grade">{html_itens}</div></section>"""
+
+
+def secao_chamadas(config):
+    anunciar = link_whatsapp(config, f"Olá! Quero vender ou alugar meu imóvel com a {config.get('nome') or 'imobiliária'}.")
+    procurar = link_whatsapp(config, "Olá! Não achei no site o imóvel que procuro. Posso contar o que preciso?")
+    return f"""<section class="largura secao chamadas">
+  <div class="chamada-bloco claro sobe">
+    <h2>Quer vender ou alugar o seu imóvel?</h2>
+    <p>Conte para a gente como ele é. A equipe avalia, anuncia e acompanha as visitas com você.</p>
+    <a class="botao" href="{e(anunciar)}" rel="noopener" target="_blank">Anunciar meu imóvel</a>
+  </div>
+  <div class="chamada-bloco escuro sobe">
+    <h2>Não achou o que procura?</h2>
+    <p>Diga o que você precisa e um corretor procura por você e avisa pelo WhatsApp.</p>
+    <a class="botao zap" href="{e(procurar)}" rel="noopener" target="_blank">{icone('zap')}Falar com um corretor</a>
+  </div>
+</section>"""
 
 
 def pagina_inicial(config, imoveis, versao):
     destaques = escolher_destaques(config, imoveis)
     fundo = so_https(config.get("banner_url")) or next((so_https(i.get("foto_principal")) for i in destaques if i.get("foto_principal")), "")
-    tipos = sorted({i["tipo"] for i in imoveis if i.get("tipo")}, key=nome_tipo)
-    bairros = sorted({i["bairro"] for i in imoveis if i.get("bairro")})
-    venda = sum(1 for i in imoveis if i.get("venda"))
-    locacao = sum(1 for i in imoveis if i.get("locacao"))
     opcoes_abertura = abertura(config)
     if opcoes_abertura["busca"]:
-        chamada = f"""<form class="busca" action="/comprar/" method="get" data-busca>
-      <fieldset class="busca-finalidade">
-        <legend class="invisivel">O que você procura</legend>
-        <label><input type="radio" name="finalidade" value="/comprar/" checked><span>Comprar</span></label>
-        <label><input type="radio" name="finalidade" value="/alugar/"><span>Alugar</span></label>
-      </fieldset>
-      <label>Tipo<select name="tipo"><option value="">Todos</option>{opcoes(tipos, nome_tipo)}</select></label>
-      <label>Bairro<select name="bairro"><option value="">Todos</option>{opcoes(bairros)}</select></label>
-      <button class="botao" type="submit">{e(botao(config, 'busca'))}</button>
-    </form>"""
+        chamada = busca_da_inicial(config, imoveis)
     else:
         chamada = """<p class="abertura-botoes"><a class="botao" href="/comprar/">Imóveis para comprar</a> <a class="botao claro" href="/alugar/">Imóveis para alugar</a></p>"""
+    # O topo fica transparente por cima da foto, com ou sem banners.
+    capa = True
     if BANNERS:
-        # Com banners ligados, o carrossel abre a página; a busca fica logo abaixo.
+        # Com banners ligados, o carrossel em tela cheia abre a página; logo
+        # abaixo vêm os bairros em destaque e a busca.
         fundo = BANNERS[0]["imagem_url"]
-        partes = [carrossel_de_banners(config)]
+        partes = [carrossel_de_banners(config), faixa_de_bairros(config)]
         if opcoes_abertura["busca"]:
             partes.append(f"""<section class="faixa-busca"><div class="largura"><h1 class="invisivel">{e(config.get('titulo'))}</h1>{chamada}</div></section>""")
         else:
             partes.append(f"""<h1 class="invisivel">{e(config.get('titulo'))}</h1>""")
     else:
-        partes = [f"""<section class="abertura{' centro' if opcoes_abertura['centro'] else ''}"{fundo_da_abertura(config, fundo)}>
-  <div class="largura">
-    <h1>{e(config.get('titulo'))}</h1>
-    <p class="abertura-sub">{e(config.get('subtitulo'))}</p>
-    {chamada}
-  </div>
-</section>"""]
+        partes = [capa_da_inicial(config, fundo, chamada), faixa_de_bairros(config)]
+    total_venda = sum(1 for i in imoveis if i.get("venda"))
     for secao in secoes_da_inicial(config):
         if secao["id"] == "destaques" and destaques:
             partes.append(f"""<section class="largura secao">
-  <div class="secao-cabeca">
-    <h2>{e(secao.get('titulo') or 'Imóveis em destaque')}</h2>
-    <a href="/comprar/">Ver todos</a>
+  <div class="secao-cabeca sobe">
+    <div><h2>{e(secao.get('titulo') or 'Imóveis em destaque')}</h2><p class="secao-sub">Escolhidos pela equipe, com fotos e dados conferidos.</p></div>
+    <a href="/comprar/">Ver os {total_venda} imóveis</a>
   </div>
-  <div class="grade-imoveis destaques">{''.join(cartao(i) for i in destaques)}</div>
+  <div class="grade-imoveis destaques">{''.join(cartao(i).replace('class="cartao"', 'class="cartao sobe"', 1) for i in destaques)}</div>
 </section>""")
         elif secao["id"] == "empreendimentos" and EMPREENDIMENTOS:
             partes.append(f"""<section class="largura secao">
-  <div class="secao-cabeca">
+  <div class="secao-cabeca sobe">
     <h2>{e(secao.get('titulo') or 'Lançamentos e empreendimentos')}</h2>
     <a href="/empreendimentos/">Ver todos</a>
   </div>
-  <div class="grade-imoveis destaques">{''.join(cartao_do_empreendimento(m) for m in EMPREENDIMENTOS[:3])}</div>
+  <div class="grade-emp">{''.join(cartao_do_empreendimento(config, m) for m in EMPREENDIMENTOS[:6])}</div>
 </section>""")
         elif secao["id"] == "numeros":
-            partes.append(f"""<section class="largura secao atalhos">
-  <a class="atalho" href="/comprar/"><b>{venda}</b><span>imóveis para comprar</span></a>
-  <a class="atalho" href="/alugar/"><b>{locacao}</b><span>imóveis para alugar</span></a>
-</section>""")
-        elif secao["id"] == "equipe" and EQUIPE:
+            partes.append(faixa_de_numeros(imoveis))
+        elif secao["id"] == "bairros":
+            partes.append(secao_bairros(secao.get("titulo") or "Bairros para começar", imoveis))
+        elif secao["id"] == "chamadas":
+            partes.append(secao_chamadas(config))
+        elif secao["id"] == "equipe" and equipe_em_destaque():
             partes.append(secao_equipe(secao.get("titulo") or "Nossa equipe"))
         elif secao["id"] == "sobre":
             partes.append(f"""<section class="faixa-marca">
@@ -555,33 +954,39 @@ def pagina_inicial(config, imoveis, versao):
   </div>
 </section>""")
     descricao = texto_extra(config, "descricao_google", config.get("subtitulo") or "")
-    return pagina(config, versao, f"{config.get('nome')} | Imóveis em Campo Grande (MS)", descricao, "\n".join(partes), imagem=fundo)
+    return pagina(config, versao, f"{config.get('nome')} | Imóveis em Campo Grande (MS)", descricao, "\n".join(partes), imagem=fundo, capa=capa)
 
 
 def pagina_lista(config, imoveis, finalidade, versao):
     dados = FINALIDADES[finalidade]
+    # A ordem do banco é a dos mais recentes; ela vira data-ordem para "Mais recentes".
     daqui = [i for i in imoveis if i.get(finalidade)]
-    daqui.sort(key=lambda i: numero(i.get(dados["campo"])) or 10**12)
     tipos = sorted({i["tipo"] for i in daqui if i.get("tipo")}, key=nome_tipo)
     bairros = sorted({i["bairro"] for i in daqui if i.get("bairro")})
     corpo = f"""<section class="largura secao lista" data-lista>
   <h1>{e(dados['titulo'])}</h1>
-  <form class="filtros" data-filtros>
+  <button class="botao secundario abrir-filtros" type="button" data-abrir-filtros aria-expanded="false" aria-controls="filtros-lista" hidden>{icone('filtro')}Filtros<span class="quantos-filtros" data-quantos-filtros></span></button>
+  <form class="filtros" id="filtros-lista" data-filtros>
     <label>Tipo<select name="tipo"><option value="">Todos</option>{opcoes(tipos, nome_tipo)}</select></label>
     <label>Bairro<select name="bairro"><option value="">Todos</option>{opcoes(bairros)}</select></label>
     <label>Valor até<input name="valor" inputmode="numeric" placeholder="{'3000' if finalidade == 'locacao' else '500000'}"></label>
     <label>Quartos<select name="quartos"><option value="">Qualquer</option><option value="1">1 ou mais</option><option value="2">2 ou mais</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option></select></label>
   </form>
-  <p class="contagem" role="status" data-contagem>{len(daqui)} imóveis</p>
-  <div class="grade-imoveis" data-grade>{''.join(cartao(i, finalidade) for i in daqui)}</div>
+  <div class="lista-barra">
+    <p class="contagem" role="status" data-contagem>{len(daqui)} imóveis</p>
+    <label class="ordenar">Ordenar por <select data-ordenar><option value="recentes">Mais recentes</option><option value="menor">Menor valor</option><option value="maior">Maior valor</option></select></label>
+  </div>
+  <div class="grade-imoveis" data-grade>{''.join(cartao(i, finalidade, n) for n, i in enumerate(daqui))}</div>
   <p class="vazio" data-vazio hidden>Nenhum imóvel com esses filtros agora. Tente mudar o bairro ou o valor, ou <a href="{e(link_whatsapp(config, 'Olá! Não achei no site o imóvel que procuro. Pode me ajudar?'))}" rel="noopener" target="_blank">fale com a gente</a>.</p>
   <button class="botao secundario mais" type="button" data-mais hidden>Mostrar mais</button>
 </section>"""
     return pagina(config, versao, f"{dados['titulo']} em Campo Grande | {config.get('nome')}", f"{dados['titulo']} em Campo Grande (MS) e região, com fotos e valores.", corpo, caminho=dados["caminho"])
 
 
-def linha_dado(rotulo, valor):
-    return f"<div><dt>{e(rotulo)}</dt><dd>{e(valor)}</dd></div>" if valor else ""
+def linha_dado(rotulo, valor, icone_nome=None):
+    if not valor:
+        return ""
+    return f"<div>{icone(icone_nome) if icone_nome else ''}<dt>{e(rotulo)}</dt><dd>{e(valor)}</dd></div>"
 
 
 def pagina_imovel(config, imovel, imoveis, versao):
@@ -589,14 +994,16 @@ def pagina_imovel(config, imovel, imoveis, versao):
     tipo = nome_tipo(imovel.get("tipo"))
     local = f"{imovel.get('bairro')}, {imovel.get('cidade')} - {imovel.get('uf')}"
     titulo_curto = f"{tipo} em {imovel.get('bairro')}"
+    titulo_claro = titulo_do_imovel(imovel)
     fotos = [so_https(f) for f in imovel.get("fotos") or []]
     fotos = [f for f in fotos if f] or ([so_https(imovel.get("foto_principal"))] if so_https(imovel.get("foto_principal")) else [])
     marca = marca_dagua(imovel)
     galeria = "".join(
-        f'<span class="foto-galeria"><img src="{e(f)}" alt="Foto {n} de {len(fotos)}: {e(titulo_curto)}"{"" if n == 1 else " loading=" + chr(34) + "lazy" + chr(34)}>{marca}</span>'
+        f'<span class="foto-galeria"><img src="{e(f)}" alt="Foto {n} de {len(fotos)}: {e(titulo_curto)}"{"" if n <= 5 else " loading=" + chr(34) + "lazy" + chr(34)}>{marca}</span>'
         for n, f in enumerate(fotos, 1)
     ) or '<span class="sem-foto">Sem foto</span>'
     conversa = link_whatsapp(config, f"Olá! Tenho interesse no imóvel {imovel.get('referencia')} ({titulo_curto}).")
+    visita = link_whatsapp(config, f"Olá! Quero agendar uma visita ao imóvel {imovel.get('referencia')} ({titulo_curto}).")
     precos = []
     if imovel.get("venda"):
         precos.append(("Venda", preco_do_imovel(imovel, "venda")))
@@ -608,13 +1015,13 @@ def pagina_imovel(config, imovel, imoveis, versao):
     if numero(imovel.get("valor_iptu")):
         extras.append(f"IPTU {reais(imovel['valor_iptu'])}")
     dados = "".join([
-        linha_dado("Quartos", imovel.get("dormitorios")),
-        linha_dado("Suítes", imovel.get("suites")),
-        linha_dado("Banheiros", imovel.get("banheiros")),
-        linha_dado("Vagas", imovel.get("vagas")),
-        linha_dado("Área construída", metros(numero(imovel["area_construida"])) if numero(imovel.get("area_construida")) else None),
-        linha_dado("Área útil", metros(numero(imovel["area_util"])) if numero(imovel.get("area_util")) else None),
-        linha_dado("Terreno", metros(numero(imovel["area_terreno"])) if numero(imovel.get("area_terreno")) else None),
+        linha_dado("Quartos", imovel.get("dormitorios"), "quartos"),
+        linha_dado("Suítes", imovel.get("suites"), "suites"),
+        linha_dado("Banheiros", imovel.get("banheiros"), "banheiros"),
+        linha_dado("Vagas", imovel.get("vagas"), "vagas"),
+        linha_dado("Área construída", metros(numero(imovel["area_construida"])) if numero(imovel.get("area_construida")) else None, "area"),
+        linha_dado("Área útil", metros(numero(imovel["area_util"])) if numero(imovel.get("area_util")) else None, "area"),
+        linha_dado("Terreno", metros(numero(imovel["area_terreno"])) if numero(imovel.get("area_terreno")) else None, "terreno"),
     ])
     selos = [COMODIDADES[c] for c in imovel.get("comodidades") or [] if c in COMODIDADES]
     if imovel.get("aceita_financiamento"):
@@ -631,7 +1038,7 @@ def pagina_imovel(config, imovel, imoveis, versao):
         if i["codigo"] != imovel["codigo"] and i.get("tipo") == imovel.get("tipo") and bool(i.get("venda")) == bool(imovel.get("venda"))
     ][:3]
     secao_parecidos = (
-        f'<section class="largura secao"><h2>Parecidos com este</h2><div class="grade-imoveis">{"".join(cartao(i) for i in parecidos)}</div></section>'
+        f'<section class="parecidos"><div class="largura secao"><h2>Parecidos com este</h2><div class="grade-imoveis">{"".join(cartao(i) for i in parecidos)}</div></div></section>'
         if parecidos else ""
     )
     voltar = FINALIDADES["venda" if imovel.get("venda") else "locacao"]
@@ -642,29 +1049,38 @@ def pagina_imovel(config, imovel, imoveis, versao):
         f"""{f"<small>{e(responsavel['creci'] if str(responsavel['creci']).upper().startswith('CRECI') else 'CRECI ' + str(responsavel['creci']))}</small>" if (responsavel.get('creci') or '').strip() else ''}</span></div>"""
         if responsavel and responsavel.get("nome") else ""
     )
-    barra = f"""<div class="barra-movel"><span><b>{e(precos[0][1] if precos else '')}</b><small>{e(imovel.get('referencia'))}</small></span><a class="botao" href="{e(conversa)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{interesse}</a></div>"""
+    barra = f"""<div class="barra-movel"><a class="botao secundario" href="{e(visita)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{icone('agenda')}Visita</a><a class="botao zap" href="{e(conversa)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{icone('zap')}{interesse}</a></div>"""
+    texto_completo = com_rodape(imovel) or ""
+    longa = len(texto_completo) > 600
+    texto_ampliar = f"Ver as {len(fotos)} fotos" if len(fotos) > 1 else "Ver a foto"
     corpo = f"""<article class="largura imovel">
   <p class="trilha"><a href="{voltar['caminho']}">{voltar['titulo']}</a> › {e(imovel.get('bairro'))}</p>
   <div class="galeria-caixa">
-    <div class="galeria" tabindex="0" role="group" aria-label="Fotos do imóvel" data-galeria>{galeria}</div>
+    <div class="galeria{' mosaico' if len(fotos) >= 5 else ''}" tabindex="0" role="group" aria-label="Fotos do imóvel" data-galeria>{galeria}</div>
     <button class="seta anterior" type="button" aria-label="Foto anterior" data-seta="-1" hidden>‹</button>
     <button class="seta proxima" type="button" aria-label="Próxima foto" data-seta="1" hidden>›</button>
-    <button class="ampliar" type="button" data-ampliar hidden>Ver fotos em tela cheia</button>
+    <button class="ampliar" type="button" data-ampliar hidden>{icone('fotos')}{e(texto_ampliar)}</button>
   </div>
   <div class="imovel-grade">
     <div>
-      <h1>{e(imovel.get('titulo') or titulo_curto)}</h1>
-      <p class="imovel-local">{e(tipo)} · {e(local)}</p>
+      <p class="imovel-tipo">{e(tipo)} {'à venda' if imovel.get('venda') else 'para alugar'}</p>
+      <h1>{e(titulo_claro)}</h1>
+      <p class="imovel-local">{icone('local')}<span>{e(local)}</span><small>Ref. {e(imovel.get('referencia'))}</small></p>
+      <p class="preco-topo">{e(precos[0][1] if precos else '')}{f'<small>{e(" · ".join(extras))}</small>' if extras else ''}</p>
       <dl class="dados">{dados}</dl>
-      {f'<ul class="selos">{"".join(f"<li>{e(s)}</li>" for s in selos)}</ul>' if selos else ''}
-      <div class="descricao">{paragrafos(com_rodape(imovel))}</div>
+      {f'<h2 class="imovel-sub">O que tem</h2><ul class="selos">{"".join(f"<li>{e(s)}</li>" for s in selos)}</ul>' if selos else ''}
+      <h2 class="imovel-sub">Sobre o imóvel</h2>
+      {f'<p class="anuncio-titulo">{e(imovel.get("titulo"))}</p>' if imovel.get('titulo') and imovel.get('titulo') != titulo_claro else ''}
+      <div class="descricao{' fechada' if longa else ''}" id="descricao" data-descricao>{paragrafos(texto_completo)}</div>
+      {'<button class="ler-mais" type="button" data-ler-mais aria-controls="descricao" aria-expanded="false" hidden>Ler a descrição completa</button>' if longa else ''}
     </div>
     <aside class="caixa-preco">
       {''.join(f'<p class="preco-linha"><small>{e(r)}</small><b>{e(v)}</b></p>' for r, v in precos)}
       {f'<p class="preco-extra">{e(" · ".join(extras))}</p>' if extras else ''}
       {caixa_corretor}
-      <a class="botao largo" href="{e(conversa)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{interesse}</a>
-      <p class="preco-extra">Referência {e(imovel.get('referencia'))}. A resposta chega pelo WhatsApp, a qualquer hora.</p>
+      <a class="botao largo zap" href="{e(conversa)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{icone('zap')}{interesse}</a>
+      <a class="botao largo secundario" href="{e(visita)}" rel="noopener" target="_blank" data-clique="{e(imovel.get('referencia'))}">{icone('agenda')}Agendar visita</a>
+      <p class="preco-extra">A resposta chega pelo WhatsApp, a qualquer hora.</p>
     </aside>
   </div>
 </article>
@@ -672,6 +1088,8 @@ def pagina_imovel(config, imovel, imoveis, versao):
     return pagina(
         config, versao, f"{titulo_curto} · {imovel.get('referencia')} | {config.get('nome')}", descricao_curta(imovel), corpo,
         imagem=fotos[0] if fotos else None, barra_movel=barra, caminho=caminho,
+        zap_texto=f"{mensagem_do_whatsapp(config)} Imóvel {imovel.get('referencia')}: {titulo_claro}.",
+        zap_clique=imovel.get("referencia"),
     )
 
 
@@ -721,28 +1139,75 @@ def link_do_banner(config, link):
     return so_https(link)
 
 
+def resolver_banners(banners, imoveis):
+    """Cada banner do painel vira foto + textos + link. Com empreendimento ou
+    imóvel, o que não foi preenchido vem do cadastro. Banner sem foto, ou ligado
+    a algo que saiu do site, fica de fora."""
+    por_codigo = {str(i.get("codigo")): i for i in imoveis}
+    por_slug = {m["slug"]: m for m in EMPREENDIMENTOS}
+    prontos = []
+    for b in banners or []:
+        item = {
+            "imagem_url": so_https(b.get("imagem_url")), "imagem_celular_url": so_https(b.get("imagem_celular_url")),
+            "titulo": (b.get("titulo") or "").strip(), "texto": (b.get("texto") or "").strip(),
+            "botao": (b.get("botao") or "").strip(), "link": (b.get("link") or "").strip(),
+            "etiqueta": (b.get("etiqueta") or "").strip(), "local": "",
+        }
+        if b.get("empreendimento"):
+            emp = por_slug.get(b["empreendimento"])
+            if not emp:
+                continue
+            fotos = fotos_do_empreendimento(emp)
+            item["imagem_url"] = item["imagem_url"] or (fotos[0] if fotos else "")
+            item["titulo"] = item["titulo"] or emp["nome"]
+            item["link"] = item["link"] or caminho_do_empreendimento(emp)
+            item["botao"] = item["botao"] or "Ver mais"
+            item["local"] = local_do_empreendimento(emp)
+        elif b.get("imovel_codigo"):
+            imovel = por_codigo.get(str(b["imovel_codigo"]))
+            if not imovel:
+                continue
+            item["imagem_url"] = item["imagem_url"] or so_https(imovel.get("foto_principal"))
+            item["titulo"] = item["titulo"] or miolo_do_titulo(imovel)
+            item["link"] = item["link"] or caminho_do_imovel(imovel)
+            item["botao"] = item["botao"] or "Ver mais"
+            item["local"] = " | ".join(x for x in [imovel.get("cidade") or "Campo Grande", imovel.get("bairro")] if x)
+            item["texto"] = item["texto"] or preco_do_imovel(imovel)
+        if item["imagem_url"]:
+            prontos.append(item)
+    return prontos
+
+
 def carrossel_de_banners(config):
+    """Banner em tela cheia: foto grande, escurecimento suave, etiqueta pequena
+    com letras espaçadas e o nome em letras grandes. Passa sozinho (site.js),
+    com setas nas laterais e arraste no celular."""
     total = len(BANNERS)
     slides = []
     for n, b in enumerate(BANNERS, 1):
-        titulo, texto, rotulo = (b.get("titulo") or "").strip(), (b.get("texto") or "").strip(), (b.get("botao") or "").strip()
-        link = link_do_banner(config, b.get("link"))
+        titulo, texto, rotulo, etiqueta = b["titulo"], b["texto"], b["botao"], b["etiqueta"]
+        link = link_do_banner(config, b["link"])
         externo = ' rel="noopener" target="_blank"' if link.startswith("https://") else ""
-        celular = so_https(b.get("imagem_celular_url"))
+        celular = b["imagem_celular_url"]
+        carregar = "" if n == 1 else ' loading="lazy"'
+        prioridade = ' fetchpriority="high"' if n == 1 else ""
         imagem = (
             f'<picture>{f"""<source media="(max-width: 640px)" srcset="{e(celular)}">""" if celular else ""}'
-            f'<img src="{e(b["imagem_url"])}" alt="{e(titulo)}"{"" if n == 1 else " loading=" + chr(34) + "lazy" + chr(34)} decoding="async"></picture>'
+            f'<img src="{e(b["imagem_url"])}" alt=""{carregar}{prioridade} decoding="async"></picture>'
         )
-        if link and not rotulo:
-            imagem = f'<a class="banner-link" href="{e(link)}"{externo} aria-label="{e(titulo or "Saiba mais")}">{imagem}</a>'
+        if link:
+            # A foto inteira também leva ao link (o botão é o caminho para o teclado).
+            imagem = f'<a class="banner-link" href="{e(link)}"{externo} tabindex="-1" aria-hidden="true">{imagem}</a>'
         legenda = ""
-        if titulo or texto or (link and rotulo):
+        if titulo or texto or etiqueta or (link and rotulo):
             legenda = f"""<div class="banner-legenda"><div class="largura">
+      {f'<p class="banner-etiqueta">{e(etiqueta)}</p>' if etiqueta else ''}
       {f'<p class="banner-titulo">{e(titulo)}</p>' if titulo else ''}
+      {f'<p class="banner-local">{e(b["local"])}</p>' if b["local"] else ''}
       {f'<p class="banner-texto">{e(texto)}</p>' if texto else ''}
-      {f'<a class="botao" href="{e(link)}"{externo}>{e(rotulo)}</a>' if link and rotulo else ''}
+      {f'<a class="botao banner-botao" href="{e(link)}"{externo}>{e(rotulo)}</a>' if link and rotulo else ''}
     </div></div>"""
-        slides.append(f"""<div class="banner{' com-legenda' if legenda else ''}" role="group" aria-roledescription="slide" aria-label="{n} de {total}">
+        slides.append(f"""<div class="banner{' com-legenda' if legenda else ''}" role="group" aria-roledescription="slide" aria-label="{n} de {total}{': ' + e(titulo) if titulo else ''}">
     {imagem}
     {legenda}
   </div>""")
@@ -756,6 +1221,87 @@ def carrossel_de_banners(config):
   <div class="banners-trilho" tabindex="0">{''.join(slides)}</div>
   {controles}
 </section>"""
+
+
+# --- Bairros em destaque (faixa abaixo do banner e página de cada bairro) ----
+
+FRASE_DOS_BAIRROS = "OS MELHORES BAIRROS DE CAMPO GRANDE - MS"
+# Bairros escolhidos pelo gestor (Site → Página inicial); preenchida em gerar().
+BAIRROS_DESTAQUE = []
+
+
+def sem_acento(texto):
+    return "".join(c for c in unicodedata.normalize("NFD", str(texto or "")) if unicodedata.category(c) != "Mn")
+
+
+def slug_do_bairro(nome):
+    return re.sub(r"[^a-z0-9]+", "-", sem_acento(nome).lower()).strip("-")[:60]
+
+
+def mesmo_bairro(um, outro):
+    return bool(um) and bool(outro) and slug_do_bairro(um) == slug_do_bairro(outro)
+
+
+def caminho_do_bairro(nome):
+    return f"/bairros/{slug_do_bairro(nome)}/"
+
+
+def faixa_de_bairros(config):
+    if not BAIRROS_DESTAQUE:
+        return ""
+    frase = (config.get("frase_bairros") or "").strip() or FRASE_DOS_BAIRROS
+    itens = "".join(f'<li><a class="bairro-etiqueta" href="{e(caminho_do_bairro(b))}">{e(b)}</a></li>' for b in BAIRROS_DESTAQUE)
+    return f"""<section class="faixa-bairros" aria-labelledby="t-bairros">
+  <div class="largura">
+    <h2 class="faixa-bairros-frase" id="t-bairros">{e(frase)}</h2>
+    <ul class="faixa-bairros-lista">{itens}</ul>
+  </div>
+</section>"""
+
+
+# Até quantos imóveis de cada finalidade aparecem na página do bairro.
+IMOVEIS_POR_BAIRRO = 12
+
+
+def pagina_do_bairro(config, nome, imoveis, versao):
+    emps = [m for m in EMPREENDIMENTOS if mesmo_bairro(m.get("bairro"), nome)]
+    partes = []
+    if emps:
+        partes.append(f"""<section class="secao-bairro">
+    <h2>Empreendimentos</h2>
+    <div class="grade-emp">{''.join(cartao_do_empreendimento(config, m) for m in emps)}</div>
+  </section>""")
+    for finalidade, titulo in (("venda", "Para comprar"), ("locacao", "Para alugar")):
+        daqui = [i for i in imoveis if i.get(finalidade) and mesmo_bairro(i.get("bairro"), nome)]
+        if not daqui:
+            continue
+        # O filtro de /comprar/ e /alugar/ usa o nome do bairro como está no estoque.
+        filtro = urllib.parse.quote(daqui[0]["bairro"])
+        mais = f'<a href="{FINALIDADES[finalidade]["caminho"]}?bairro={e(filtro)}">Ver os {len(daqui)} imóveis</a>' if len(daqui) > IMOVEIS_POR_BAIRRO else ""
+        partes.append(f"""<section class="secao-bairro">
+    <div class="secao-cabeca"><h2>{titulo}</h2>{mais}</div>
+    <div class="grade-imoveis">{''.join(cartao(i, finalidade, n) for n, i in enumerate(daqui[:IMOVEIS_POR_BAIRRO]))}</div>
+  </section>""")
+    if not partes:
+        conversa = link_whatsapp(config, f"Olá! Procuro imóvel {no_bairro(nome)}. Pode me ajudar?")
+        partes.append(f"""<p class="vazio">Nenhum imóvel ou empreendimento {e(no_bairro(nome))} agora. <a href="{e(conversa)}" rel="noopener" target="_blank">Fale com a gente</a> que um corretor procura para você.</p>""")
+    corpo = f"""<section class="largura secao lista pagina-bairro">
+  <p class="trilha"><a href="/">Início</a> › Bairros</p>
+  <h1>{e(nome)}</h1>
+  <p class="lista-sub">Empreendimentos e imóveis {e(no_bairro(nome))}, em Campo Grande (MS).</p>
+  {''.join(partes)}
+</section>"""
+    foto = next(
+        (f for f in [*(fotos_do_empreendimento(m)[0] for m in emps if fotos_do_empreendimento(m)),
+                     *(so_https(i.get("foto_principal")) for i in imoveis if mesmo_bairro(i.get("bairro"), nome))] if f),
+        None,
+    )
+    return pagina(
+        config, versao, f"Imóveis {no_bairro(nome)}, Campo Grande | {config.get('nome')}",
+        f"Empreendimentos, casas e apartamentos {no_bairro(nome)}, em Campo Grande (MS).",
+        corpo, imagem=foto, caminho=caminho_do_bairro(nome),
+        zap_texto=f"Olá! Vi no site os imóveis {no_bairro(nome)}. Pode me ajudar?",
+    )
 
 
 # --- Empreendimentos (lançamentos cadastrados no painel) ---------------------
@@ -788,23 +1334,96 @@ def selo_do_empreendimento(emp):
     return f'<span class="selo-emp s-{status}">{e(STATUS_DO_EMPREENDIMENTO[status])}</span>'
 
 
-def cartao_do_empreendimento(emp):
+# Etiqueta em cima da foto do card e do banner (igual a ETIQUETA_DO_STATUS do painel).
+ETIQUETA_DO_STATUS = {
+    "lancamento": "LANÇAMENTO", "breve_lancamento": "BREVE LANÇAMENTO", "em_obras": "EM CONSTRUÇÃO",
+    "pronto": "PRONTO", "ultimas_unidades": "ÚLTIMAS UNIDADES",
+}
+MESES_CURTOS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+
+
+def texto_da_conclusao(emp):
+    """"CONCLUSÃO: DEZ/2027" pelo mês e ano do cadastro; sem eles, a previsão escrita."""
+    achado = re.match(r"^(\d{4})-(\d{2})", str(emp.get("conclusao") or ""))
+    if achado and 1 <= int(achado.group(2)) <= 12:
+        return f"CONCLUSÃO: {MESES_CURTOS[int(achado.group(2)) - 1]}/{achado.group(1)}"
+    previsao = (emp.get("previsao_entrega") or "").strip()
+    return f"CONCLUSÃO: {previsao.upper()}" if previsao and emp.get("status") != "pronto" else ""
+
+
+def faixa(minimo, maximo, formatar):
+    """"entre 144 e 270", "144", "a partir de 144" ou "até 270"."""
+    minimo, maximo = numero(minimo), numero(maximo)
+    if minimo and maximo:
+        return formatar(minimo) if minimo == maximo else f"entre {formatar(minimo)} e {formatar(maximo)}"
+    if minimo:
+        return f"a partir de {formatar(minimo)}"
+    if maximo:
+        return f"até {formatar(maximo)}"
+    return ""
+
+
+def texto_da_area(emp):
+    texto = faixa(emp.get("area_min"), emp.get("area_max"), lambda v: f"{v:g}".replace(".", ","))
+    return f"{texto} m²" if texto else (emp.get("metragens") or "").strip()
+
+
+def contagem(minimo, maximo, singular, plural):
+    minimo, maximo = numero(minimo), numero(maximo)
+    if minimo is None and maximo is None:
+        return ""
+    if minimo is not None and maximo is not None and minimo != maximo:
+        return f"{int(minimo)} a {int(maximo)} {plural}"
+    n = int(maximo if maximo is not None else minimo)
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def texto_dos_quartos(emp):
+    return " · ".join(x for x in [
+        contagem(emp.get("dormitorios_min"), emp.get("dormitorios_max"), "dormitório", "dormitórios"),
+        contagem(emp.get("suites_min"), emp.get("suites_max"), "suíte", "suítes"),
+    ] if x)
+
+
+def local_do_empreendimento(emp):
+    return " | ".join(x for x in [emp.get("cidade") or "Campo Grande", emp.get("bairro")] if x)
+
+
+def cartao_do_empreendimento(config, emp):
+    """Card no estilo dos lançamentos: foto grande com status e conclusão à
+    esquerda, WhatsApp e coração à direita; embaixo, nome sublinhado, local,
+    área, dormitórios e o botão VER MAIS. O card inteiro abre a página."""
     fotos = fotos_do_empreendimento(emp)
-    tipo = TIPOS_DE_EMPREENDIMENTO.get(emp.get("tipo"), "Empreendimento")
+    nome = emp["nome"]
+    caminho = href(caminho_do_empreendimento(emp))
+    status = emp.get("status") if emp.get("status") in ETIQUETA_DO_STATUS else "lancamento"
     imagem = (
-        f'<img src="{e(fotos[0])}" alt="{e(emp["nome"])}" loading="lazy" decoding="async">' if fotos else '<span class="sem-foto">Fotos em breve</span>'
+        f'<img src="{e(fotos[0])}" alt="" loading="lazy" decoding="async">' if fotos else '<span class="sem-foto">Fotos em breve</span>'
     )
-    detalhes = " · ".join(x for x in [emp.get("metragens"), emp.get("previsao_entrega") and f"Entrega {emp['previsao_entrega']}"] if x)
-    return f"""<a class="cartao cartao-emp" href="{e(href(caminho_do_empreendimento(emp)))}" data-tipo="{e(emp.get('tipo'))}" data-bairro="{e(emp.get('bairro'))}" data-status="{e(emp.get('status'))}">
-  <span class="cartao-foto">{imagem}{selo_do_empreendimento(emp)}</span>
-  <span class="cartao-corpo">
-    <b class="cartao-emp-nome">{e(emp['nome'])}</b>
-    <span class="cartao-local">{e(tipo)}{f' · {e(emp.get("bairro"))}' if emp.get('bairro') else ''}</span>
-    {f'<span class="cartao-dados">{e(detalhes)}</span>' if detalhes else ''}
-    {f'<span class="cartao-preco-emp">{e(preco_do_empreendimento(emp))}</span>' if preco_do_empreendimento(emp) else ''}
-    {f'<span class="cartao-ref">{e(emp.get("construtora"))}</span>' if emp.get('construtora') else ''}
-  </span>
-</a>"""
+    conclusao = texto_da_conclusao(emp)
+    area = texto_da_area(emp)
+    quartos = texto_dos_quartos(emp)
+    conversa = link_whatsapp(config, f"Olá! Vi no site o empreendimento {nome}{' (' + emp['bairro'] + ')' if emp.get('bairro') else ''} e quero saber mais.")
+    zap = ""
+    if re.sub(r"\D", "", config.get("whatsapp") or ""):
+        zap = f'<a class="emp-acao" href="{e(conversa)}" rel="noopener" target="_blank" aria-label="Conversar no WhatsApp sobre o {e(nome)}" data-clique="zap-emp-{e(emp["slug"])}">{ICONE_ZAP_CHEIO}</a>'
+    return f"""<article class="cartao-emp" data-tipo="{e(emp.get('tipo'))}" data-bairro="{e(emp.get('bairro'))}" data-status="{e(emp.get('status'))}">
+  <div class="emp-foto">
+    {imagem}
+    <p class="emp-status"><span>{e(ETIQUETA_DO_STATUS[status])}</span>{f'<span class="emp-conclusao">{e(conclusao)}</span>' if conclusao else ''}</p>
+    <div class="emp-acoes">
+      {zap}
+      <button class="emp-acao" type="button" aria-pressed="false" aria-label="Favoritar o {e(nome)}" data-favorito="emp:{e(emp['slug'])}">{icone('coracao')}</button>
+    </div>
+  </div>
+  <div class="emp-corpo">
+    <h3 class="emp-nome"><a href="{e(caminho)}">{e(nome)}</a></h3>
+    <p class="emp-local">{e(local_do_empreendimento(emp))}</p>
+    {f'<p class="emp-dado">{icone("area")}<span>{e(area)}</span></p>' if area else ''}
+    {f'<p class="emp-dado">{icone("quartos")}<span>{e(quartos)}</span></p>' if quartos else ''}
+    <span class="emp-ver-mais" aria-hidden="true">VER MAIS</span>
+  </div>
+</article>"""
 
 
 def pagina_empreendimentos(config, versao):
@@ -821,7 +1440,7 @@ def pagina_empreendimentos(config, versao):
     <label>Status<select name="status"><option value="">Todos</option>{opcoes(status, lambda s: STATUS_DO_EMPREENDIMENTO[s])}</select></label>
   </form>
   <p class="contagem" role="status" data-contagem>{total} empreendimento{'s' if total != 1 else ''}</p>
-  <div class="grade-imoveis destaques" data-grade>{''.join(cartao_do_empreendimento(m) for m in EMPREENDIMENTOS)}</div>
+  <div class="grade-emp" data-grade>{''.join(cartao_do_empreendimento(config, m) for m in EMPREENDIMENTOS)}</div>
   <p class="vazio" data-vazio hidden>Nenhum empreendimento com esses filtros agora. <a href="{e(link_whatsapp(config, 'Olá! Quero saber dos lançamentos e empreendimentos.'))}" rel="noopener" target="_blank">Fale com a gente</a>.</p>
 </section>"""
     return pagina(
@@ -998,7 +1617,11 @@ h2{font-family:Unbounded,system-ui,sans-serif;font-size:19px;margin:0 0 14px;col
 .preco{font-size:19px;font-weight:800;color:var(--marinho)}.titulo{font-weight:700}.local,.dados{color:var(--texto-2);font-size:14px}
 .vazio{background:#fff;border:1px solid var(--linha);border-radius:16px;padding:18px;color:var(--texto-2)}
 .mais{display:inline-block;margin-top:18px;color:var(--azul);font-weight:700}
-footer{padding:22px 16px 32px;text-align:center;color:var(--texto-2);font-size:14px}
+footer{padding:22px 16px 104px;text-align:center;color:var(--texto-2);font-size:14px}
+.zap-flutuante{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:20;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#25D366;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.28);text-decoration:none}
+.zap-flutuante svg{width:34px;height:34px}
+.zap-flutuante:focus-visible{outline:3px solid #94bf0b;outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){.zap-flutuante::before{content:"";position:absolute;inset:0;border-radius:50%;background:#25D366;z-index:-1;animation:zap-pulso 2.4s ease-out infinite}@keyframes zap-pulso{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(1.6);opacity:0}}}
 """
 
 ICONE_WHATSAPP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>'
@@ -1083,6 +1706,7 @@ def pagina_do_corretor(config, pessoa, imoveis, versao):
   <a class="mais" href="{e(site)}/">Ver todos os imóveis da {e(empresa)} →</a>
 </main>
 <footer>{e(empresa)}{f' · {e(config.get("creci"))}' if config.get("creci") else ''}</footer>
+{f'<a class="zap-flutuante" href="{e(whats)}" rel="noopener" aria-label="Falar com {e(primeiro)} no WhatsApp">{ICONE_ZAP_CHEIO}</a>' if (config.get("flutuantes") or {}).get("whatsapp", True) is not False else ''}
 </body>
 </html>
 """
@@ -1298,14 +1922,26 @@ def gerar(dados, pasta, versao):
     EMPREENDIMENTOS.clear()
     EMPREENDIMENTOS.extend(m for m in dados.get("empreendimentos") or [] if SLUG_VALIDO.match(m.get("slug") or "") and (m.get("nome") or "").strip())
     BANNERS.clear()
-    BANNERS.extend(b for b in dados.get("banners") or [] if so_https(b.get("imagem_url")))
+    BANNERS.extend(resolver_banners(dados.get("banners"), imoveis))
+    # Bairros da faixa abaixo do banner: sem repetidos, no máximo 12.
+    BAIRROS_DESTAQUE.clear()
+    for nome in config.get("bairros_destaque") or []:
+        nome = re.sub(r"\s+", " ", str(nome or "")).strip()[:60]
+        if slug_do_bairro(nome) and not any(mesmo_bairro(nome, b) for b in BAIRROS_DESTAQUE) and len(BAIRROS_DESTAQUE) < 12:
+            BAIRROS_DESTAQUE.append(nome)
     if (EMPRESA.get("nome") or "").strip():
         config["nome"] = EMPRESA["nome"].strip()
     if not so_https(config.get("logo_url")) and so_https(EMPRESA.get("logo_url")):
         config["logo_url"] = EMPRESA["logo_url"]
     shutil.copy(AQUI / "estilo.css", pasta / "estilo.css")
     shutil.copy(AQUI / "site.js", pasta / "site.js")
+    for nome in TEMAS_SAZONAIS:
+        for extensao in ("js", "css"):
+            shutil.copy(AQUI / f"tema-{nome}.{extensao}", pasta / f"tema-{nome}.{extensao}")
+        for tamanho in TAMANHOS_DO_FAVICON:
+            shutil.copy(AQUI / f"favicon-{nome}-{tamanho}.png", pasta / f"favicon-{nome}-{tamanho}.png")
     shutil.copy(AQUI / "logo-lfg.png", pasta / "logo-lfg.png")
+    shutil.copy(AQUI / "logo-lfg-branca.png", pasta / "logo-lfg-branca.png")
 
     escrever(pasta, "/", pagina_inicial(config, imoveis, versao))
     escrever(pasta, "/comprar/", pagina_lista(config, imoveis, "venda", versao))
@@ -1319,6 +1955,8 @@ def gerar(dados, pasta, versao):
         escrever(pasta, "/empreendimentos/", pagina_empreendimentos(config, versao))
         for emp in EMPREENDIMENTOS:
             escrever(pasta, caminho_do_empreendimento(emp), pagina_empreendimento(config, emp, versao))
+    for nome in BAIRROS_DESTAQUE:
+        escrever(pasta, caminho_do_bairro(nome), pagina_do_bairro(config, nome, imoveis, versao))
 
     # Páginas dos corretores (o Caddy serve /corretor/ no endereço do painel).
     escrever(pasta, "/corretor/", pagina_sem_corretor(config))
@@ -1340,6 +1978,7 @@ def gerar(dados, pasta, versao):
         enderecos = ["/", "/comprar/", "/alugar/", "/sobre/", "/contato/"] + [caminho_do_imovel(i) for i in imoveis]
         if EMPREENDIMENTOS:
             enderecos += ["/empreendimentos/"] + [caminho_do_empreendimento(m) for m in EMPREENDIMENTOS]
+        enderecos += [caminho_do_bairro(b) for b in BAIRROS_DESTAQUE]
         itens = "".join(f"<url><loc>{e(base + href(c))}</loc><lastmod>{hoje}</lastmod></url>" for c in enderecos)
         (pasta / "sitemap.xml").write_text(
             f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{itens}</urlset>', encoding="utf-8"
@@ -1353,12 +1992,32 @@ def main():
     argumentos = argparse.ArgumentParser(description="Gera o site da imobiliária.")
     argumentos.add_argument("--saida", required=True, type=Path)
     argumentos.add_argument("--forcar", action="store_true", help="refaz mesmo sem mudanças")
+    argumentos.add_argument("--dados", type=Path, help="teste local: lê os dados deste arquivo JSON em vez do banco")
     opcoes_linha = argumentos.parse_args()
     saida = opcoes_linha.saida.resolve()
 
+    # Uma geração por vez. Sem a trava, a do cron (a cada minuto) e a da
+    # instalação rodaram juntas, uma apagou a pasta nova da outra e o site
+    # ficou com uma pasta pela metade (25/11/2026). Quem chega com outra
+    # rodando espera ela terminar.
+    trava = None
+    try:
+        import fcntl
+        saida.parent.mkdir(parents=True, exist_ok=True)
+        trava = open(saida.parent / f"{saida.name}.trava", "w")
+        fcntl.flock(trava, fcntl.LOCK_EX)
+    except ImportError:
+        pass  # Windows (teste local): sem cron, não precisa de trava.
+
     codigo = hashlib.sha256()
-    for arquivo in ("gerar.py", "estilo.css", "site.js"):
+    for arquivo in ("gerar.py", "estilo.css", "site.js", *(f"tema-{n}.{x}" for n in TEMAS_SAZONAIS for x in ("js", "css"))):
         codigo.update((AQUI / arquivo).read_bytes())
+    for nome in TEMAS_SAZONAIS:
+        for tamanho in TAMANHOS_DO_FAVICON:
+            codigo.update((AQUI / f"favicon-{nome}-{tamanho}.png").read_bytes())
+    # O dia entra na conta: o site se refaz uma vez por dia, e o tema sazonal
+    # sai sozinho (favicon incluído) no dia seguinte ao "Desligar sozinho em".
+    codigo.update(date.today().isoformat().encode())
 
     # Conferência leve (roda a cada minuto): sem mudança no banco nem no código, nem baixa os dados.
     marca_remota = saida.parent / f"{saida.name}.remoto"
@@ -1370,7 +2029,7 @@ def main():
         return 0
 
     try:
-        dados = buscar_dados()
+        dados = json.loads(opcoes_linha.dados.read_text(encoding="utf-8")) if opcoes_linha.dados else buscar_dados()
     except Exception as erro:
         print(f"Não foi possível ler os dados; o site continua como está: {erro}", file=sys.stderr)
         return 1

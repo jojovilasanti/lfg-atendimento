@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Carregando, Erro, haQuanto, nomeDoPapel, telefone, useCarregar } from "../comum.jsx";
+import { Carregando, Erro, haQuanto, Interruptor, nomeDoPapel, telefone, useCarregar } from "../comum.jsx";
 import { useSessao } from "../sessao.jsx";
 import { chamarPainel, exigir, mensagemDeErro, supabase } from "../supabase.js";
 import { reduzirFoto } from "../imoveis.js";
@@ -9,15 +9,27 @@ import { GradeDaAgenda } from "./Agenda.jsx";
 import CampanhasDaThais from "./CampanhasDaThais.jsx";
 import Perfil, { iniciais } from "./Perfil.jsx";
 
+// [id, nome, descrição curta, grupo, perfis que abrem a aba]
+// O administrativo fica só com Minha conta e Agenda de visitas; o banco também
+// recusa o resto (perfil_administrativo_restrito).
+const SO_GESTOR = ["gestor"];
+const GESTAO = ["gestor", "administrativo"];
 const ABAS = [
-  ["geral", "Configurações gerais"],
-  ["regras", "Regras do plantão"],
-  ["agenda", "Agenda de visitas"],
-  ["campanhas", "Campanhas da Thais"],
-  ["equipe", "Equipe e acessos"],
-  ["integracoes", "Integrações"],
-  ["conta", "Minha conta"],
+  ["geral", "Configurações gerais", "Empresa, horário, marca d’água e chave da API", "Empresa", SO_GESTOR],
+  ["conta", "Minha conta", "Seus dados, Google Agenda, sua página e senha", "Empresa", GESTAO],
+  ["regras", "Regras do plantão", "Rodízio, horários e follow-up", "Atendimento", SO_GESTOR],
+  ["agenda", "Agenda de visitas", "Grade de horários das visitas", "Atendimento", GESTAO],
+  ["campanhas", "Campanhas da Thais", "O que a IA sabe de cada campanha", "Atendimento", SO_GESTOR],
+  ["equipe", "Equipe e acessos", "Quem entra no painel e o perfil", "Equipe", SO_GESTOR],
+  ["integracoes", "Integrações", "WhatsApp, IA, Univen e o que está ligado", "Equipe", SO_GESTOR],
 ];
+const abasDo = (papel) => ABAS.filter(([, , , , perfis]) => perfis.includes(papel));
+const GRUPOS_DAS_ABAS = ["Empresa", "Atendimento", "Equipe"];
+// A aba fica no endereço (#configuracoes/regras) para dar para mandar o link direto.
+const abaDoEndereco = (papel) => {
+  const [vista, aba] = location.hash.slice(1).split("/");
+  return vista === "configuracoes" && abasDo(papel).some(([id]) => id === aba) ? aba : null;
+};
 
 // Campos que a IA sabe conferir antes de passar o lead (ver agente.ts).
 const PERGUNTAS = [
@@ -31,29 +43,64 @@ const PERGUNTAS = [
 ];
 
 export default function Configuracoes() {
-  const { souGestor } = useSessao();
+  const { eu } = useSessao();
+  const abas = abasDo(eu.papel);
   // Volta do Google Agenda (?google=...): abre direto em Minha conta, onde fica a conexão.
-  const [aba, setAba] = useState(() => (new URLSearchParams(location.search).get("google") ? "conta" : "geral"));
+  const [aba, setAbaAgora] = useState(() => (new URLSearchParams(location.search).get("google") ? "conta" : abaDoEndereco(eu.papel) ?? abas[0][0]));
+  // Aba fora do perfil (endereço digitado) cai na primeira que a pessoa pode abrir.
+  const atual = abas.some(([id]) => id === aba) ? aba : abas[0][0];
+  const setAba = (id) => {
+    setAbaAgora(id);
+    history.replaceState(null, "", `#configuracoes/${id}`);
+  };
+  useEffect(() => {
+    const aoMudar = () => {
+      const doEndereco = abaDoEndereco(eu.papel);
+      if (doEndereco) setAbaAgora(doEndereco);
+    };
+    window.addEventListener("hashchange", aoMudar);
+    return () => window.removeEventListener("hashchange", aoMudar);
+  }, [eu.papel]);
+  // No celular o menu vira uma faixa que rola de lado: a parte aberta fica à vista.
+  useEffect(() => {
+    const menu = document.querySelector(".config-menu");
+    const botao = menu?.querySelector("[aria-current='page']");
+    if (!botao || !window.matchMedia?.("(max-width: 900px)").matches) return;
+    // Rola só a faixa, de lado; a página fica onde está.
+    menu.scrollTo({ left: botao.offsetLeft - 12, behavior: "smooth" });
+  }, [aba]);
   return (
-    <section className="vista" aria-labelledby="t-config">
+    <section className="vista vista-config" aria-labelledby="t-config">
       <div className="cabeca-vista">
         <div>
           <h2 id="t-config">Configurações</h2>
           <p>Dados da empresa, regras do plantão, quem tem acesso ao painel e o que já está ligado.</p>
         </div>
       </div>
-      <div className="abas" role="tablist">
-        {ABAS.filter(([, , quem]) => !quem || souGestor).map(([id, texto]) => (
-          <button key={id} type="button" role="tab" className="aba" aria-selected={aba === id} onClick={() => setAba(id)}>{texto}</button>
-        ))}
+      <div className="config-estrutura">
+        <nav className="config-menu" aria-label="Partes das configurações">
+          {GRUPOS_DAS_ABAS.filter((grupo) => abas.some(([, , , g]) => g === grupo)).map((grupo) => (
+            <div key={grupo} className="config-grupo" role="group" aria-label={grupo}>
+              <span className="config-grupo-titulo" aria-hidden="true">{grupo}</span>
+              {abas.filter(([, , , g]) => g === grupo).map(([id, nome, descricao]) => (
+                <button key={id} type="button" aria-current={atual === id ? "page" : undefined} onClick={() => setAba(id)}>
+                  <b>{nome}</b>
+                  <small>{descricao}</small>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="config-conteudo" key={atual}>
+          {atual === "geral" && <ConfigGerais />}
+          {atual === "regras" && <div className="formulario"><Regras /><HorariosDistribuicao /><FollowupThais /><FollowupComCorretor /><RegrasRodizio /></div>}
+          {atual === "agenda" && <GradeDaAgenda />}
+          {atual === "campanhas" && <CampanhasDaThais />}
+          {atual === "equipe" && <Equipe />}
+          {atual === "integracoes" && <Integracoes />}
+          {atual === "conta" && <Perfil embutido />}
+        </div>
       </div>
-      {aba === "geral" && <ConfigGerais />}
-      {aba === "regras" && <div className="formulario"><Regras /><HorariosDistribuicao /><FollowupThais /><RegrasRodizio /></div>}
-      {aba === "agenda" && <GradeDaAgenda />}
-      {aba === "campanhas" && <CampanhasDaThais />}
-      {aba === "equipe" && <Equipe />}
-      {aba === "integracoes" && <Integracoes />}
-      {aba === "conta" && <Perfil embutido />}
     </section>
   );
 }
@@ -214,6 +261,74 @@ function FollowupThais() {
   );
 }
 
+// Leads com corretor: aviso ao corretor e follow-up da Thais quando a conversa
+// para (só no horário comercial). Só o gestor muda.
+function FollowupComCorretor() {
+  const { souGestorPleno, versao, recarregar } = useSessao();
+  const { dados, erro } = useCarregar(async () => {
+    const linha = exigir(await supabase.from("configuracoes").select("valor").eq("chave", "followup_corretor").maybeSingle());
+    return { ativo: false, alerta_horas: 20, followup_horas: 24, maximo: 3, ...(linha?.valor ?? {}) };
+  }, [versao]);
+  const [campos, setCampos] = useState(null);
+  const [salvo, setSalvo] = useState(null);
+  const [erroSalvar, setErroSalvar] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => {
+    if (dados) setCampos(dados);
+  }, [dados]);
+
+  async function salvar(evento) {
+    evento.preventDefault();
+    setSalvo(null);
+    setErroSalvar(null);
+    setOcupado(true);
+    try {
+      exigir(await supabase.rpc("salvar_followup_corretor", {
+        p_ativo: campos.ativo, p_alerta_horas: Number(campos.alerta_horas), p_followup_horas: Number(campos.followup_horas), p_maximo: Number(campos.maximo),
+      }));
+      setSalvo(campos.ativo ? "Acompanhamento ligado." : "Acompanhamento desligado: nenhum aviso nem follow-up sai.");
+      recarregar();
+    } catch (e) {
+      setErroSalvar(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!campos) return <><Erro mensagem={erro} /><Carregando /></>;
+  const travado = !souGestorPleno;
+  const mudar = (campo) => (e) => setCampos({ ...campos, [campo]: e.target.value });
+  return (
+    <form className="painel formulario" onSubmit={salvar}>
+      <h3 style={{ margin: 0 }}>Leads com corretor: conversa parada {travado && <span className="etiqueta pendente">só o gestor altera</span>}</h3>
+      <p className="mudo" style={{ margin: 0 }}>
+        Quando um lead com corretor fica sem mensagem nossa, o corretor é avisado e, se continuar parado, a Thais retoma o contato lendo a conversa. Ela não promete nada novo e a IA segue pausada: se o cliente responder, quem continua é o corretor. Os prazos contam desde a última mensagem nossa e o follow-up só sai no horário comercial.
+      </p>
+      <label className="linha-marcar">
+        <input type="checkbox" checked={!!campos.ativo} disabled={travado} onChange={(e) => setCampos({ ...campos, ativo: e.target.checked })} />
+        Acompanhamento ligado
+      </label>
+      <div className="grade-prazos">
+        <label className="campo">Avisar o corretor depois de (horas)
+          <input type="number" min={1} max={71} step={1} required disabled={travado} value={campos.alerta_horas} onChange={mudar("alerta_horas")} />
+        </label>
+        <label className="campo">Follow-up da Thais depois de (horas)
+          <input type="number" min={2} max={72} step={1} required disabled={travado} value={campos.followup_horas} onChange={mudar("followup_horas")} />
+        </label>
+        <label className="campo">Follow-ups seguidos, no máximo
+          <input type="number" min={1} max={10} step={1} required disabled={travado} value={campos.maximo} onChange={mudar("maximo")} />
+        </label>
+      </div>
+      <p className="mudo pequeno" style={{ margin: 0 }}>
+        Se o cliente falou nas últimas 23 horas, a Thais escreve a mensagem a partir da conversa. Se não, o WhatsApp só aceita a mensagem-modelo aprovada pela Meta. Depois do último follow-up sem resposta, o gestor é avisado.
+      </p>
+      <Erro mensagem={erroSalvar} />
+      {salvo && <p className="aviso-ok" role="status">{salvo}</p>}
+      {souGestorPleno && <button className="botao" type="submit" disabled={ocupado} style={{ alignSelf: "flex-start" }}>{ocupado ? "Salvando…" : "Salvar acompanhamento"}</button>}
+    </form>
+  );
+}
+
 // Horários de distribuição: comercial (todos do rodízio), plantão (só quem ligou
 // o botão) e fora do horário (sem rodízio; o captador é avisado e o prazo dele
 // começa na abertura). Só o gestor muda (o banco também confere).
@@ -342,6 +457,10 @@ function Equipe() {
   });
   const mudarAtivo = (pessoa) => agir(async () => exigir(await atualizar(pessoa, { p_ativo: !pessoa.ativo })),
     pessoa.ativo ? `${pessoa.nome.split(" ")[0]} não acessa mais o painel nem recebe leads.` : `${pessoa.nome.split(" ")[0]} voltou a ter acesso.`);
+  // Destaque no site: só decide quem aparece em "Nossa equipe" no site.
+  // Não mexe no acesso ao painel. Só o gestor muda (o banco também recusa).
+  const mudarDestaque = (pessoa, ligado) => agir(async () => exigir(await supabase.rpc("destacar_no_site", { p_id: pessoa.id, p_ligado: ligado })),
+    ligado ? `${pessoa.nome.split(" ")[0]} vai aparecer na equipe do site na próxima atualização.` : `${pessoa.nome.split(" ")[0]} sai da equipe do site na próxima atualização. O acesso ao painel continua igual.`);
   const [editando, setEditando] = useState(null);
   // Foto de outra pessoa: vai na pasta dela no bucket "perfis" e já fica salva.
   const trocarFoto = (evento) => {
@@ -453,7 +572,7 @@ function Equipe() {
       {!dados ? <Carregando /> : (
         <div className="tabela-caixa">
           <table className="tabela-cartoes">
-            <thead><tr><th>Pessoa</th><th>Perfil</th><th>WhatsApp</th><th>Situação</th>{souGestor && <th>Ações</th>}</tr></thead>
+            <thead><tr><th>Pessoa</th><th>Perfil</th><th>WhatsApp</th><th>Situação</th>{souGestorPleno && <th>Destaque no site</th>}{souGestor && <th>Ações</th>}</tr></thead>
             <tbody>
               {dados.map((p) => (
                 <tr key={p.id}>
@@ -461,6 +580,16 @@ function Equipe() {
                   <td data-rotulo="Perfil">{nomeDoPapel(p.papel)}{p.no_rodizio && <span className="sub">no rodízio</span>}</td>
                   <td className="dado" data-rotulo="WhatsApp">{telefone(p.whatsapp)}</td>
                   <td data-rotulo="Situação"><span className={`etiqueta ${p.ativo ? "pronto" : "pendente"}`}>{p.ativo ? "ativo" : "inativo"}</span></td>
+                  {souGestorPleno && (
+                    <td data-rotulo="Destaque no site">
+                      {p.ativo ? (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                          <Interruptor ligado={!!p.destaque_site} desativado={ocupado} aoMudar={(v) => mudarDestaque(p, v)} rotulo={`${p.destaque_site ? "Tirar" : "Mostrar"} ${p.nome.split(" ")[0]} na equipe do site`} />
+                          <span className="mudo pequeno">{p.destaque_site ? "Aparece no site" : "Fora do site"}</span>
+                        </span>
+                      ) : <span className="mudo pequeno">Inativo: fora do site</span>}
+                    </td>
+                  )}
                   {souGestor && (
                     <td className="c-acoes">
                       {!podeMexer(p) ? <span className="mudo pequeno">Só o gestor altera</span> : senhaDe === p.id ? (
