@@ -7,7 +7,7 @@
 // o gestor): sessao_criar, vitrine, respostas_salvar, swipe_cartoes,
 // swipe_registrar, resultado, visita e evento.
 import {
-  centroDoBairro, completarCoordenadas, candidatosDoSwipe, CIDADE_DO_MATCH, escolherCartoes, type Gesto, type ImovelDoMatch,
+  centroDoBairro, chaveDoBairro, completarCoordenadas, candidatosDoSwipe, CIDADE_DO_MATCH, escolherCartoes, type Gesto, type ImovelDoMatch,
   montarPerfil, NOME_DA_ETIQUETA, pesosDaProva, preferenciasDoSwipe, recomendar, slugDoBairro, triar, type Avaliacao,
 } from "../_shared/match/motor.ts";
 import { EXEMPLOS, financeiroCompleto, PERFIS, primeiraPerguntaEmBranco, type Respostas, validarRespostas } from "../_shared/match/prova.ts";
@@ -18,6 +18,7 @@ export type Sessao = {
   perfil: string | null;
   respostas: Respostas;
   preferencias: Record<string, number> | null;
+  pesos?: unknown;
   expira_em: string;
   lead_id: string | null;
 };
@@ -35,10 +36,14 @@ export type LinhaDoResultado = {
 
 export type Equivalente = { de_chave: string; para_nome: string };
 
+// Dados da imobiliária que as telas mostram (rodapé com o CRECI, volta ao site).
+export type Empresa = { nome: string | null; creci: string | null; endereco_site: string | null };
+
 export interface Banco {
   configuracao(): Promise<Record<string, unknown> | null>;
   estoque(): Promise<ImovelDoMatch[]>;
   equivalentes(): Promise<Equivalente[]>;
+  empresa(): Promise<Empresa>;
   contar(chave: string, limite: number, janela?: "minute" | "hour"): Promise<boolean>;
   sessaoPorToken(tokenHash: string): Promise<Sessao | null>;
   criarSessao(s: { token_hash: string; perfil: string | null; origem: string | null; respostas: Respostas }): Promise<{ id: string }>;
@@ -70,8 +75,9 @@ export class ErroMatch extends Error {
   }
 }
 
-// Limites por minuto (especificação: "por exemplo, 60 por minuto").
-export const LIMITE_POR_IP = 60;
+// Limites por minuto (especificação: "por exemplo, 60 por minuto"). O de IP é
+// mais alto: no 4G muitos clientes da mesma operadora saem pelo mesmo IP.
+export const LIMITE_POR_IP = 300;
 export const LIMITE_POR_SESSAO = 60;
 export const LIMITE_DE_VISITAS_POR_HORA = 3;
 export const MAXIMO_DE_SWIPES = 30;
@@ -157,7 +163,7 @@ function vitrineDoImovel(i: ImovelDoMatch) {
   };
 }
 
-function imovelDoResultado(a: Avaliacao, i: ImovelDoMatch) {
+function imovelDoResultado(a: Avaliacao, i: ImovelDoMatch, capacidade: number) {
   return {
     ...vitrineDoImovel(i),
     titulo: i.titulo ?? null,
@@ -167,6 +173,8 @@ function imovelDoResultado(a: Avaliacao, i: ImovelDoMatch) {
     valor_venda: i.valor_venda,
     grupo: a.grupo, nota: a.nota, rotulo: a.rotulo, notas_bloco: a.notas_bloco, motivos: a.motivos,
     custo: a.custo, minutos: a.minutos, localizacao_aproximada: i.coordenada_aproximada === true,
+    // Só no grupo "quase": quanto o preço passa do valor que a pessoa pode buscar.
+    acima_do_limite: a.grupo === "quase" && capacidade > 0 ? Math.max(1, Math.round((a.custo.preco / capacidade - 1) * 100)) : null,
     etiquetas: i.etiquetas.map((e) => ({ id: e, nome: NOME_DA_ETIQUETA[e] ?? e })),
   };
 }
@@ -184,6 +192,22 @@ async function sessaoCriar(banco: Banco, pedido: Pedido): Promise<Resposta> {
   return { status: 201, corpo: { sessao_id: id, token, respostas, proxima_pergunta: primeiraPerguntaEmBranco(respostas) } };
 }
 
+// Sugestões para a pergunta 10: um nome por bairro (a grafia mais usada no estoque).
+export function bairrosDoEstoque(imoveis: ImovelDoMatch[], equivalentes: Equivalente[]): string[] {
+  const porChave = new Map<string, Map<string, number>>();
+  for (const i of imoveis) {
+    const nome = (i.bairro ?? "").replace(/\s+/g, " ").trim();
+    const chave = chaveDoBairro(nome, equivalentes);
+    if (!chave) continue;
+    const grafias = porChave.get(chave) ?? new Map<string, number>();
+    grafias.set(nome, (grafias.get(nome) ?? 0) + 1);
+    porChave.set(chave, grafias);
+  }
+  return [...porChave.values()]
+    .map((g) => [...g.entries()].sort((a, b) => b[1] - a[1])[0][0])
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 let vitrineEmCache: { ate: number; corpo: unknown } | null = null;
 export const esquecerVitrine = () => (vitrineEmCache = null);
 
@@ -192,7 +216,7 @@ async function vitrine(banco: Banco, pedido: Pedido): Promise<Resposta> {
   // Resposta de teste (parâmetros de exemplo) nunca fica em cache para o público.
   const cabecalhos: Record<string, string> = deTeste ? {} : { "Cache-Control": "public, max-age=3600" };
   if (!deTeste && vitrineEmCache && vitrineEmCache.ate > Date.now()) return { status: 200, corpo: vitrineEmCache.corpo, cabecalhos };
-  const { imoveis } = await estoqueDoMatch(banco);
+  const [{ imoveis, equivalentes }, empresa] = await Promise.all([estoqueDoMatch(banco), banco.empresa()]);
   const noMatch = imoveis.filter((i) => i.ativo_no_match && precoDoImovel(i) > 0);
   const comFoto = noMatch.filter((i) => i.foto_principal || (i.fotos ?? []).length > 0);
   // Faixa animada: até 12, alternando casa e apartamento, dos mais baratos aos mais caros.
@@ -212,7 +236,7 @@ async function vitrine(banco: Banco, pedido: Pedido): Promise<Resposta> {
       }),
     };
   }
-  const corpo = { total: noMatch.length, faixa, exemplos, aviso: AVISO_DE_SIMULACAO, ...(deTeste ? { parametros_de_teste: true } : {}) };
+  const corpo = { total: noMatch.length, faixa, exemplos, empresa, bairros: bairrosDoEstoque(imoveis, equivalentes), aviso: AVISO_DE_SIMULACAO, ...(deTeste ? { parametros_de_teste: true } : {}) };
   if (!deTeste) vitrineEmCache = { ate: Date.now() + 3_600_000, corpo };
   return { status: 200, corpo, cabecalhos };
 }
@@ -225,6 +249,10 @@ async function respostasSalvar(banco: Banco, pedido: Pedido): Promise<Resposta> 
   const juntas = validarRespostas({ ...sessao.respostas, ...parcial.respostas });
   if (!juntas.ok) throw new ErroMatch(400, juntas.erros.join("; "));
   const respostas = juntas.respostas;
+  const numero = pedido.corpo.numero;
+  if (numero !== undefined && (!Number.isInteger(numero) || (numero as number) < 1 || (numero as number) > 10)) throw new ErroMatch(400, "numero: de 1 a 10");
+  // A sessão sem pesos ainda não tinha salvo nenhuma resposta.
+  const primeiraResposta = sessao.pesos == null;
   const campos: Record<string, unknown> = { respostas, pesos: pesosDaProva(parametros.pesos, respostas) };
   let previa = null;
   if (financeiroCompleto(respostas)) {
@@ -240,6 +268,12 @@ async function respostasSalvar(banco: Banco, pedido: Pedido): Promise<Resposta> 
         permuta: arredondarPara(c.composicao.permuta, 1_000),
         financiamento: Math.max(0, c.capacidade_tela - arredondarPara(c.composicao.entrada, 1_000) - arredondarPara(c.composicao.permuta, 1_000)),
       },
+      // Para a tela explicar a conta: prazo, sistema, quanto da renda a parcela
+      // pode ocupar e o ITBI com cartório de um imóvel no valor da capacidade.
+      prazo_meses: c.limitada_por === "a_vista" ? null : parametros.prazo_meses,
+      sistema: c.limitada_por === "a_vista" ? null : parametros.sistema,
+      comprometimento_renda: respostas.parcela_faixa || c.limitada_por === "a_vista" ? null : parametros.comprometimento_renda,
+      custos_da_compra: arredondarPara((parametros.itbi_aliquota as number) * c.capacidade_tela + (parametros.cartorio_estimativa as number), 100),
       aviso: AVISO_DE_SIMULACAO,
     };
   } else {
@@ -247,6 +281,12 @@ async function respostasSalvar(banco: Banco, pedido: Pedido): Promise<Resposta> 
     campos.parcela_max = null;
   }
   await banco.atualizarSessao(sessao.id, campos);
+  // Os eventos da prova vão junto com a resposta (uma chamada a menos por
+  // pergunta).
+  if (numero !== undefined) {
+    if (primeiraResposta) await banco.registrarEvento(sessao.id, "prova_iniciada", { numero });
+    await banco.registrarEvento(sessao.id, "pergunta_respondida", { numero });
+  }
   return { status: 200, corpo: { respostas, proxima_pergunta: primeiraPerguntaEmBranco(respostas), previa, ...(deTeste ? { parametros_de_teste: true } : {}) } };
 }
 
@@ -313,8 +353,8 @@ async function resultado(banco: Banco, pedido: Pedido): Promise<Resposta> {
       parcela_max: perfil.capacidade.parcela_max === null ? null : Math.floor(perfil.capacidade.parcela_max / 10) * 10,
       bairro_informado: bairro ?? null,
       bairro_encontrado: bairro ? lugar !== null : null,
-      matches: r.matches.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch)),
-      quase: r.quase.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch)),
+      matches: r.matches.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch, perfil.capacidade.capacidade)),
+      quase: r.quase.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch, perfil.capacidade.capacidade)),
       aviso: AVISO_DE_SIMULACAO,
       ...(deTeste ? { parametros_de_teste: true } : {}),
     },

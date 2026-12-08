@@ -12,7 +12,7 @@
 import { chaveInternaValida } from "../_shared/acesso.ts";
 import { banco, exigir } from "../_shared/banco.ts";
 import type { ImovelDoMatch } from "../_shared/match/motor.ts";
-import { type Banco, type Equivalente, type LinhaDoResultado, type Sessao, tratar } from "./acoes.ts";
+import { type Banco, type Empresa, type Equivalente, type LinhaDoResultado, type Sessao, tratar } from "./acoes.ts";
 
 const ORIGENS = ["https://lfg.jojodigitals.com", "https://www.lfgimoveis.com.br", "https://lfgimoveis.com.br", "http://localhost:5173"];
 const LIMITE_DO_CORPO = 20_000;
@@ -49,16 +49,25 @@ const lerEquivalentes = guardado(300, async () =>
   exigir(await banco.from("bairros_equivalentes").select("de_chave, para_nome"), "ler bairros equivalentes") as Equivalente[]
 );
 
+const lerEmpresa = guardado(300, async () => {
+  const linha = exigir(await banco.from("configuracoes").select("valor").eq("chave", "site").maybeSingle(), "ler configuracoes.site") as
+    | { valor: Record<string, unknown> }
+    | null;
+  const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return { nome: texto(linha?.valor?.nome), creci: texto(linha?.valor?.creci), endereco_site: texto(linha?.valor?.endereco_site) } as Empresa;
+});
+
 const bancoDoMatch: Banco = {
   configuracao: lerConfiguracao,
   estoque: lerEstoque,
   equivalentes: lerEquivalentes,
+  empresa: lerEmpresa,
   async contar(chave, limite, janela = "minute") {
     return exigir(await banco.rpc("match_contar_chamada", { p_chave: chave, p_limite: limite, p_janela: janela }), "contar chamada") as boolean;
   },
   async sessaoPorToken(tokenHash) {
     return exigir(
-      await banco.from("match_sessoes").select("id, perfil, respostas, preferencias, expira_em, lead_id").eq("token_hash", tokenHash).maybeSingle(),
+      await banco.from("match_sessoes").select("id, perfil, respostas, preferencias, pesos, expira_em, lead_id").eq("token_hash", tokenHash).maybeSingle(),
       "ler sessão do match",
     ) as Sessao | null;
   },

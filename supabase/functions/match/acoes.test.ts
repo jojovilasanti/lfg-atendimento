@@ -54,6 +54,7 @@ class BancoDeTeste implements Banco {
   configuracao = async () => this.config;
   estoque = async () => structuredClone(ESTOQUE);
   equivalentes = async () => [];
+  empresa = async () => ({ nome: "LFG Imóveis", creci: "CRECI 0000 J", endereco_site: "https://www.lfgimoveis.com.br" });
   async contar(chave: string, limite: number, janela = "minute") {
     const k = `${janela}|${chave}`;
     this.contagem.set(k, (this.contagem.get(k) ?? 0) + 1);
@@ -194,8 +195,24 @@ describe("respostas", () => {
     assert.equal(c.previa.capacidade, 540_000);
     assert.equal(c.previa.parcela_max, 4_500);
     assert.equal(c.previa.composicao.entrada + c.previa.composicao.permuta + c.previa.composicao.financiamento, c.previa.capacidade);
+    const p = c.previa as unknown as Record<string, unknown>;
+    assert.equal(p.prazo_meses, 360);
+    assert.equal(p.sistema, "SAC");
+    assert.equal(p.comprometimento_renda, 0.3);
+    // ITBI 3% de R$ 540 mil + cartório R$ 5 mil
+    assert.equal(p.custos_da_compra, 21_200);
     const s = [...banco.sessoes.values()][0];
     assert.ok((s.capacidade as number) > 540_000);
+  });
+
+  it("grava prova_iniciada na 1ª resposta e pergunta_respondida em todas", async () => {
+    const { token } = (await chamar("sessao_criar")).corpo as { token: string };
+    await chamar("respostas_salvar", { respostas: { objetivo: "morar" }, numero: 1 }, { token });
+    await chamar("respostas_salvar", { respostas: { pagamento: "financiamento" }, numero: 2 }, { token });
+    assert.deepEqual(banco.eventos.map((e) => [e.nome, (e.dados as { numero: number }).numero]), [
+      ["prova_iniciada", 1], ["pergunta_respondida", 1], ["pergunta_respondida", 2],
+    ]);
+    assert.equal((await chamar("respostas_salvar", { respostas: {}, numero: 11 }, { token })).status, 400);
   });
 });
 
@@ -244,6 +261,8 @@ describe("resultado", () => {
     assert.ok(c.matches.length >= 3 && c.matches.length <= 5);
     assert.ok(c.quase.length <= 2);
     assert.equal(c.bairro_encontrado, true);
+    assert.ok(c.matches.every((m) => m.acima_do_limite === null));
+    assert.ok(c.quase.every((m) => typeof m.acima_do_limite === "number" && (m.acima_do_limite as number) >= 1 && (m.acima_do_limite as number) <= 10));
     const texto = JSON.stringify(r.corpo);
     assert.ok(!/captador|endereco|telefone|numero/.test(texto));
     assert.ok(!texto.includes("T090"));
@@ -335,5 +354,8 @@ describe("vitrine", () => {
     assert.ok(c.faixa.every((i) => i.foto && i.cidade === "Campo Grande"));
     assert.deepEqual(Object.keys(c.exemplos).sort(), ["familia", "investir", "primeiro", "troca"]);
     assert.equal(r.cabecalhos?.["Cache-Control"], "public, max-age=3600");
+    assert.equal((c as unknown as { empresa: { creci: string } }).empresa.creci, "CRECI 0000 J");
+    const bairros = (c as unknown as { bairros: string[] }).bairros;
+    assert.ok(bairros.length > 0 && new Set(bairros).size === bairros.length);
   });
 });

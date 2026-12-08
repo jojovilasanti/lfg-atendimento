@@ -55,6 +55,9 @@ export const NOME_DA_ETIQUETA: Record<string, string> = {
   lazer_completo: "lazer completo",
 };
 
+// Etiquetas que dizem o formato do imóvel (casa térrea, sobrado, condomínio).
+export const ETIQUETAS_DE_FORMATO = new Set(["terrea", "sobrado", "condominio"]);
+
 // --- Perfil da pessoa ---------------------------------------------------------
 
 export type Perfil = {
@@ -336,7 +339,9 @@ function textoContra(b: Bloco, i: ImovelDoMatch, perfil: Perfil, a: Omit<Avaliac
       if ((i.dormitorios ?? 0) <= perfil.minQuartos) return "Tem só os quartos que você precisa.";
       return (i.vagas ?? 0) < 2 ? "Tem menos de 2 vagas de garagem." : null;
     case "gosto": {
-      const faltam = Object.keys(perfil.preferencias).filter((e) => !i.etiquetas.includes(e)).map((e) => NOME_DA_ETIQUETA[e] ?? e);
+      // Térrea, sobrado e condomínio já entram no bloco Formato (pergunta 6):
+      // "Não tem sobrado" numa casa térrea seria um defeito que não é defeito.
+      const faltam = Object.keys(perfil.preferencias).filter((e) => !i.etiquetas.includes(e) && !ETIQUETAS_DE_FORMATO.has(e)).map((e) => NOME_DA_ETIQUETA[e] ?? e);
       return faltam.length ? `Não tem ${lista(faltam.slice(0, 2), "nem")}.` : null;
     }
   }

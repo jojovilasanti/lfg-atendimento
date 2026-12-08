@@ -283,6 +283,13 @@ describe("nota e motivos", () => {
     assert.deepEqual(a.motivos.contra, { bloco: "gosto", texto: "Não tem piscina nem área gourmet." });
   });
 
+  it("o que falta do gosto não cita formato (térrea, sobrado, condomínio)", () => {
+    const p = perfil({}, { preferencias: { sobrado: 2, condominio: 2, quintal: 2 } });
+    const a = avaliar(imovel({ dormitorios: 2, suites: 0, vagas: 1, etiquetas: ["terrea"] }), p, PARAMETROS);
+    if ("fora" in a) throw new Error("não deveria sair");
+    assert.deepEqual(a.motivos.contra, { bloco: "gosto", texto: "Não tem quintal." });
+  });
+
   it("à vista: o motivo do bolso fala da folga no valor", () => {
     const p = perfil({ pagamento: "a_vista", entrada_faixa: "mais_400" });
     const a = avaliar(imovel({ valor_venda: 300_000 }), p, PARAMETROS);

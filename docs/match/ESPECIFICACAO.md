@@ -512,3 +512,19 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
 - **Limite de chamadas:** 60 por minuto por IP e por sessão; pedido de visita até 3 por hora por sessão. O contador fica em `interno.match_chamadas` (fora da API), apagado pela limpeza diária. O IP é guardado só como hash.
 - **Pedido de visita:** na Etapa 4 a ação confere tudo e responde que ainda não está ligada. O lead é criado na Etapa 7, pela mesma porta dos outros leads.
 - **Teste com o match desligado:** quem manda a chave do simulador usa a função mesmo com `ativo = false`. Enquanto o gestor não preenche os parâmetros, o teste usa valores de exemplo (11% ao ano, 80% financiado, ITBI 3%, cartório R$ 5 mil, 2,5 min por km) e a resposta vem marcada com `parametros_de_teste`. O público recebe "em configuração".
+
+## Decisões tomadas na Etapa 5 (08/12/2026)
+
+- **Telas no painel, com entrada própria:** `painel/match/index.html` e `painel/src/match/` viram uma página separada no build (`dist/match/index.html`). O match carrega só o código dele e o React, nada do painel nem do login.
+- **Endereços de verdade** (`/match/prova/3`, `/match/imovel/<código>`), sem `#`. No ar, o Caddy precisa entregar `match/index.html` para tudo abaixo de `/match`, com a Content-Security-Policy da especificação. Isso entra na publicação (etapa 6 ou 9).
+- **Prova:** textos e opções vêm de `supabase/functions/_shared/match/prova.ts`, o mesmo arquivo que o servidor usa. Pergunta 4 é pulada na compra à vista. Perfil pronto leva sempre à próxima pergunta em branco.
+- **Teste local com o match desligado:** o `npm run dev` repassa `/match-api` para a função com a chave do simulador lida do `.env.local`. A chave não vai para o navegador nem para o build.
+- **Na função `match`:**
+  - a vitrine traz o CRECI e o endereço do site (de `configuracoes.site`) e a lista de bairros para a pergunta 10;
+  - a prévia traz o prazo, o sistema, quanto da renda a parcela ocupa e o ITBI com cartório;
+  - o "quase" traz quanto passa do limite;
+  - `prova_iniciada` e `pergunta_respondida` são gravados pelo servidor junto com a resposta.
+- **Limite por IP:** subiu de 60 para 300 por minuto, porque no 4G muitos clientes saem pelo mesmo IP da operadora. O limite por sessão continua 60.
+- **Motivo contra:** "Não tem…" deixa de citar térrea, sobrado e condomínio, que já contam na pergunta 6.
+- **Mandar no WhatsApp:** manda o nome, o bairro, o preço e a nota de cada match, com o link do imóvel no site e o link do match. Não manda renda nem entrada. O link `/match/r/[id]` da especificação ainda não existe.
+- **Política de privacidade:** `/match/privacidade` tem um rascunho com o que o sistema faz de fato. O texto final é do gestor.

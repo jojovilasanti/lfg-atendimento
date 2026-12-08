@@ -1,0 +1,108 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Contato.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "7. Contato",
+   "w": 390,
+   "x": 2820,
+   "y": 0
+  },
+  "Imovel.dc.html": {
+   "h": 1400,
+   "is_interactive": true,
+   "title": "6. Imóvel",
+   "w": 390,
+   "x": 2350,
+   "y": 0
+  },
+  "Main.dc.html": {
+   "h": 1320,
+   "is_interactive": true,
+   "title": "1. Entrada",
+   "w": 390,
+   "x": 0,
+   "y": 0
+  },
+  "Previa.dc.html": {
+   "h": 960,
+   "is_interactive": true,
+   "title": "3. Prévia financeira",
+   "w": 390,
+   "x": 940,
+   "y": 0
+  },
+  "Prova.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "2. Prova",
+   "w": 390,
+   "x": 470,
+   "y": 0
+  },
+  "Resultado.dc.html": {
+   "h": 1860,
+   "is_interactive": true,
+   "title": "5. Resultado",
+   "w": 390,
+   "x": 1880,
+   "y": 0
+  },
+  "Swipe.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "4. Swipe",
+   "w": 390,
+   "x": 1410,
+   "y": 0
+  },
+  "Desktop.dc.html": {
+   "h": 6000,
+   "is_interactive": true,
+   "expand": "fill",
+   "title": "Página web (desktop)",
+   "w": 1440,
+   "x": 0,
+   "y": 2260
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-08T17:50:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {
+  "titulo": {
+   "kind": "title1",
+   "maxW": 3210,
+   "text": "Match LFG — fluxo no celular",
+   "w": 240,
+   "x": 0,
+   "y": -260
+  },
+  "desktop": {
+   "kind": "title1",
+   "maxW": 1440,
+   "text": "Match LFG — página web no desktop",
+   "x": 0,
+   "y": 2000
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Prova.dc.html",
+  "Previa.dc.html",
+  "Swipe.dc.html",
+  "Resultado.dc.html",
+  "Imovel.dc.html",
+  "Contato.dc.html",
+  "Desktop.dc.html"
+ ],
+ "pages": [],
+ "title": "Match LFG — telas do MVP"
+}
