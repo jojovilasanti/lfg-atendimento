@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  avaliar, candidatosDoSwipe, centroDoBairro, chaveDoBairro, dinheiroDasRespostas, distanciaKm, encaixeBolso, encaixeFormato, encaixeGosto,
+  avaliar, candidatosDoSwipe, centroDoBairro, completarCoordenadas, chaveDoBairro, dinheiroDasRespostas, distanciaKm, encaixeBolso, encaixeFormato, encaixeGosto,
   encaixeLocalizacao, encaixeTamanho, escolherCartoes, type ImovelDoMatch, minimoDeQuartos, minutosAte, montarPerfil, pesosDaProva, pesosFinais,
   preferenciasDoSwipe, recomendar, rotuloDaNota, slugDoBairro, triar,
 } from "./motor.ts";
@@ -41,6 +41,7 @@ const imovel = (mudancas: Partial<ImovelDoMatch> = {}): ImovelDoMatch => ({
   valor_promocional: null,
   valor_condominio: null,
   valor_iptu: 1_200,
+  cidade: "Campo Grande",
   bairro: "Centro",
   dormitorios: 3,
   suites: 1,
@@ -98,6 +99,12 @@ describe("eliminatórios", () => {
   it("tipo que não é residencial sai", () => {
     assert.equal(motivoDeFora(imovel({ tipo: "TERRENO" })), "tipo_fora");
     assert.equal(motivoDeFora(imovel({ tipo: null })), "tipo_fora");
+  });
+
+  it("imóvel de outra cidade sai (só Campo Grande)", () => {
+    assert.equal(motivoDeFora(imovel({ cidade: "Coxim" })), "outra_cidade");
+    assert.equal(motivoDeFora(imovel({ cidade: null })), "outra_cidade");
+    assert.equal(motivoDeFora(imovel({ cidade: "CAMPO GRANDE" })), null);
   });
 
   it("imóvel tirado do match sai", () => {
@@ -341,6 +348,25 @@ describe("distância e bairro", () => {
     assert.ok(c && Math.abs(c.lat + 20.1) < 1e-9 && Math.abs(c.lng + 54.1) < 1e-9);
     assert.equal(centroDoBairro("Inexistente", imoveis), null);
     assert.equal(centroDoBairro("", imoveis), null);
+  });
+});
+
+describe("coordenada que falta", () => {
+  const lista = [
+    imovel({ codigo: "A", bairro: "Centro", latitude: -20.0, longitude: -54.0 }),
+    imovel({ codigo: "B", bairro: "Centro", latitude: -20.2, longitude: -54.2 }),
+    imovel({ codigo: "C", bairro: "Centro", latitude: 0, longitude: 0 }),
+    imovel({ codigo: "D", bairro: "Bairro Sem Vizinho", latitude: null, longitude: null }),
+    imovel({ codigo: "E", cidade: "Coxim", bairro: "Centro", latitude: -18.5, longitude: -54.7 }),
+  ];
+
+  it("usa o centro do bairro, só com imóveis da mesma cidade", () => {
+    const [a, , c, d] = completarCoordenadas(lista);
+    assert.equal(a, lista[0]);
+    assert.ok(Math.abs((c.latitude as number) + 20.1) < 1e-9 && Math.abs((c.longitude as number) + 54.1) < 1e-9);
+    assert.equal(c.coordenada_aproximada, true);
+    assert.equal(d.latitude, null);
+    assert.equal(minutosAte(d, { lat: -20, lng: -54 }, 2.5), null);
   });
 });
 

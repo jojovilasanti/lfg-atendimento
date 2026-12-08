@@ -1,0 +1,382 @@
+// Match LFG: as ações da função match (docs/match/ESPECIFICACAO.md, "Funções do
+// servidor"). Este arquivo não fala com o banco direto: recebe um `Banco` (o
+// index.ts liga no Supabase; os testes usam um banco de mentira), para dar para
+// testar tudo com `node --test`.
+//
+// Uma função com ações, no lugar das 7 funções da especificação (combinado com
+// o gestor): sessao_criar, vitrine, respostas_salvar, swipe_cartoes,
+// swipe_registrar, resultado, visita e evento.
+import {
+  centroDoBairro, completarCoordenadas, candidatosDoSwipe, CIDADE_DO_MATCH, escolherCartoes, type Gesto, type ImovelDoMatch,
+  montarPerfil, NOME_DA_ETIQUETA, pesosDaProva, preferenciasDoSwipe, recomendar, slugDoBairro, triar, type Avaliacao,
+} from "../_shared/match/motor.ts";
+import { EXEMPLOS, financeiroCompleto, PERFIS, primeiraPerguntaEmBranco, type Respostas, validarRespostas } from "../_shared/match/prova.ts";
+import { AVISO_DE_SIMULACAO, type Parametros, parametrosQueFaltam, precoDoImovel } from "../_shared/match/simulacao.ts";
+
+export type Sessao = {
+  id: string;
+  perfil: string | null;
+  respostas: Respostas;
+  preferencias: Record<string, number> | null;
+  expira_em: string;
+  lead_id: string | null;
+};
+
+export type LinhaDoResultado = {
+  imovel_codigo: string;
+  nota: number;
+  notas_bloco: unknown;
+  motivos: unknown;
+  custo_mensal: number;
+  dinheiro_na_mao: number;
+  posicao: number;
+  grupo: "match" | "quase";
+};
+
+export type Equivalente = { de_chave: string; para_nome: string };
+
+export interface Banco {
+  configuracao(): Promise<Record<string, unknown> | null>;
+  estoque(): Promise<ImovelDoMatch[]>;
+  equivalentes(): Promise<Equivalente[]>;
+  contar(chave: string, limite: number, janela?: "minute" | "hour"): Promise<boolean>;
+  sessaoPorToken(tokenHash: string): Promise<Sessao | null>;
+  criarSessao(s: { token_hash: string; perfil: string | null; origem: string | null; respostas: Respostas }): Promise<{ id: string }>;
+  atualizarSessao(id: string, campos: Record<string, unknown>): Promise<void>;
+  swipes(sessaoId: string): Promise<Gesto[]>;
+  gravarSwipe(sessaoId: string, codigo: string, acao: Gesto["acao"], ordem: number): Promise<void>;
+  gravarResultados(sessaoId: string, linhas: LinhaDoResultado[]): Promise<void>;
+  codigosDoResultado(sessaoId: string): Promise<string[]>;
+  marcarClique(sessaoId: string, codigo: string): Promise<void>;
+  registrarEvento(sessaoId: string | null, nome: string, dados: Record<string, unknown> | null): Promise<void>;
+}
+
+export type Pedido = {
+  acao: string;
+  corpo: Record<string, unknown>;
+  token: string | null;
+  ip: string | null;
+  // Chave do simulador conferida pelo index.ts: deixa testar com o match desligado.
+  testeInterno: boolean;
+};
+
+export type Resposta = { status: number; corpo: unknown; cabecalhos?: Record<string, string> };
+
+export class ErroMatch extends Error {
+  status: number;
+  constructor(status: number, mensagem: string) {
+    super(mensagem);
+    this.status = status;
+  }
+}
+
+// Limites por minuto (especificação: "por exemplo, 60 por minuto").
+export const LIMITE_POR_IP = 60;
+export const LIMITE_POR_SESSAO = 60;
+export const LIMITE_DE_VISITAS_POR_HORA = 3;
+export const MAXIMO_DE_SWIPES = 30;
+
+// Só para o teste interno enquanto o gestor não preenche os parâmetros (etapa 8).
+// Nunca vale para o público: sem os parâmetros, o match responde "em configuração".
+export const PARAMETROS_DE_TESTE: Parametros = {
+  taxa_juros_anual: 0.11, sistema: "SAC", prazo_meses: 360, financiado_max: 0.8, comprometimento_renda: 0.3,
+  itbi_aliquota: 0.03, cartorio_estimativa: 5_000, minutos_por_km: 2.5,
+  pesos: { bolso: 30, localizacao: 20, formato: 20, tamanho: 15, gosto: 15 },
+};
+
+// Eventos que o navegador pode mandar. resultado_visto e resultado_vazio quem
+// grava é o servidor, junto com o resultado.
+export const EVENTOS_DO_NAVEGADOR = new Set([
+  "entrada_vista", "exemplo_trocado", "prova_iniciada", "pergunta_respondida", "previa_vista",
+  "swipe_pulado", "swipe_concluido", "imovel_aberto", "matches_compartilhados",
+]);
+const EVENTOS_SEM_SESSAO = new Set(["entrada_vista", "exemplo_trocado"]);
+
+// --- Utilidades ----------------------------------------------------------------
+
+export async function sha256(texto: string): Promise<string> {
+  const resumo = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(resumo), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function novoToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const CODIGO = /^[A-Za-z0-9-]{1,30}$/;
+const ORIGEM = /^[a-z0-9-]{1,60}$/;
+
+function lerCodigo(v: unknown): string {
+  if (typeof v !== "string" || !CODIGO.test(v)) throw new ErroMatch(400, "codigo: inválido");
+  return v;
+}
+
+const arredondarPara = (valor: number, passo: number) => Math.round(valor / passo) * passo;
+
+// --- Contexto de cada pedido ------------------------------------------------------
+
+type Contexto = { parametros: Parametros; deTeste: boolean };
+
+async function contexto(banco: Banco, pedido: Pedido): Promise<Contexto> {
+  const config = await banco.configuracao();
+  if (!config) throw new ErroMatch(503, "O match ainda não está no ar.");
+  if (config.ativo !== true && !pedido.testeInterno) throw new ErroMatch(503, "O match ainda não está no ar.");
+  const parametros = config as unknown as Parametros;
+  if (parametrosQueFaltam(parametros).length === 0) return { parametros, deTeste: false };
+  if (pedido.testeInterno) return { parametros: { ...PARAMETROS_DE_TESTE, pesos: parametros.pesos ?? PARAMETROS_DE_TESTE.pesos }, deTeste: true };
+  throw new ErroMatch(503, "O match está em configuração. Volte em breve.");
+}
+
+async function sessaoDoPedido(banco: Banco, pedido: Pedido): Promise<Sessao> {
+  if (!pedido.token || !/^[0-9a-f]{64}$/.test(pedido.token)) throw new ErroMatch(401, "Sessão inválida. Comece de novo.");
+  const sessao = await banco.sessaoPorToken(await sha256(pedido.token));
+  if (!sessao || new Date(sessao.expira_em).getTime() < Date.now()) throw new ErroMatch(401, "Sessão inválida ou expirada. Comece de novo.");
+  if (!(await banco.contar(`sessao:${sessao.id}`, LIMITE_POR_SESSAO))) throw new ErroMatch(429, "Muitas tentativas. Espere um minuto.");
+  return sessao;
+}
+
+// Só imóveis de Campo Grande, com coordenada completada pelo centro do bairro.
+async function estoqueDoMatch(banco: Banco): Promise<{ imoveis: ImovelDoMatch[]; equivalentes: Equivalente[] }> {
+  const [estoque, equivalentes] = await Promise.all([banco.estoque(), banco.equivalentes()]);
+  const daCidade = estoque.filter((i) => slugDoBairro(i.cidade) === CIDADE_DO_MATCH);
+  return { imoveis: completarCoordenadas(daCidade, equivalentes), equivalentes };
+}
+
+function exigirFinanceiro(r: Respostas) {
+  if (!financeiroCompleto(r)) throw new ErroMatch(409, "Responda primeiro as perguntas sobre dinheiro.");
+}
+
+const preferidasDaSessao = (s: Sessao) => Object.fromEntries(Object.entries(s.preferencias ?? {}).filter(([, v]) => v > 0.5));
+
+// Foto e dados que podem sair para o público (sem captador, endereço nem número).
+function vitrineDoImovel(i: ImovelDoMatch) {
+  return {
+    codigo: i.codigo, tipo: i.tipo, bairro: i.bairro, cidade: i.cidade, dormitorios: i.dormitorios,
+    foto: i.foto_principal || (i.fotos ?? [])[0] || null, preco: precoDoImovel(i),
+  };
+}
+
+function imovelDoResultado(a: Avaliacao, i: ImovelDoMatch) {
+  return {
+    ...vitrineDoImovel(i),
+    titulo: i.titulo ?? null,
+    fotos: (i.fotos ?? []).slice(0, 8),
+    suites: i.suites, vagas: i.vagas,
+    area_construida: (i as { area_construida?: number | null }).area_construida ?? null,
+    valor_venda: i.valor_venda,
+    grupo: a.grupo, nota: a.nota, rotulo: a.rotulo, notas_bloco: a.notas_bloco, motivos: a.motivos,
+    custo: a.custo, minutos: a.minutos, localizacao_aproximada: i.coordenada_aproximada === true,
+    etiquetas: i.etiquetas.map((e) => ({ id: e, nome: NOME_DA_ETIQUETA[e] ?? e })),
+  };
+}
+
+// --- Ações -------------------------------------------------------------------------
+
+async function sessaoCriar(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  await contexto(banco, pedido);
+  const { perfil, origem } = pedido.corpo;
+  if (perfil !== undefined && perfil !== null && (typeof perfil !== "string" || !(perfil in PERFIS))) throw new ErroMatch(400, "perfil: opção inválida");
+  if (origem !== undefined && origem !== null && (typeof origem !== "string" || !ORIGEM.test(origem))) throw new ErroMatch(400, "origem: inválida");
+  const respostas: Respostas = perfil ? structuredClone(PERFIS[perfil as string].respostas) : {};
+  const token = novoToken();
+  const { id } = await banco.criarSessao({ token_hash: await sha256(token), perfil: (perfil as string) ?? null, origem: (origem as string) ?? null, respostas });
+  return { status: 201, corpo: { sessao_id: id, token, respostas, proxima_pergunta: primeiraPerguntaEmBranco(respostas) } };
+}
+
+let vitrineEmCache: { ate: number; corpo: unknown } | null = null;
+export const esquecerVitrine = () => (vitrineEmCache = null);
+
+async function vitrine(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  const { parametros, deTeste } = await contexto(banco, pedido);
+  // Resposta de teste (parâmetros de exemplo) nunca fica em cache para o público.
+  const cabecalhos: Record<string, string> = deTeste ? {} : { "Cache-Control": "public, max-age=3600" };
+  if (!deTeste && vitrineEmCache && vitrineEmCache.ate > Date.now()) return { status: 200, corpo: vitrineEmCache.corpo, cabecalhos };
+  const { imoveis } = await estoqueDoMatch(banco);
+  const noMatch = imoveis.filter((i) => i.ativo_no_match && precoDoImovel(i) > 0);
+  const comFoto = noMatch.filter((i) => i.foto_principal || (i.fotos ?? []).length > 0);
+  // Faixa animada: até 12, alternando casa e apartamento, dos mais baratos aos mais caros.
+  const ordenados = [...comFoto].sort((a, b) => precoDoImovel(a) - precoDoImovel(b));
+  const passo = Math.max(1, Math.floor(ordenados.length / 12));
+  const faixa = ordenados.filter((_, n) => n % passo === 0).slice(0, 12).map(vitrineDoImovel);
+  const exemplos: Record<string, unknown> = {};
+  for (const [perfil, respostas] of Object.entries(EXEMPLOS)) {
+    const p = montarPerfil(respostas, parametros);
+    const r = recomendar(comFoto, p, parametros, { matches: 3, quase: 0 });
+    exemplos[perfil] = {
+      rotulo: PERFIS[perfil]?.rotulo ?? perfil,
+      capacidade: p.capacidade.capacidade_tela,
+      imoveis: r.matches.map((a) => {
+        const i = comFoto.find((x) => x.codigo === a.codigo) as ImovelDoMatch;
+        return { ...vitrineDoImovel(i), nota: a.nota, rotulo: a.rotulo, motivo: a.motivos.a_favor[0]?.texto ?? null };
+      }),
+    };
+  }
+  const corpo = { total: noMatch.length, faixa, exemplos, aviso: AVISO_DE_SIMULACAO, ...(deTeste ? { parametros_de_teste: true } : {}) };
+  if (!deTeste) vitrineEmCache = { ate: Date.now() + 3_600_000, corpo };
+  return { status: 200, corpo, cabecalhos };
+}
+
+async function respostasSalvar(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  const { parametros, deTeste } = await contexto(banco, pedido);
+  const sessao = await sessaoDoPedido(banco, pedido);
+  const parcial = validarRespostas(pedido.corpo.respostas);
+  if (!parcial.ok) throw new ErroMatch(400, parcial.erros.join("; "));
+  const juntas = validarRespostas({ ...sessao.respostas, ...parcial.respostas });
+  if (!juntas.ok) throw new ErroMatch(400, juntas.erros.join("; "));
+  const respostas = juntas.respostas;
+  const campos: Record<string, unknown> = { respostas, pesos: pesosDaProva(parametros.pesos, respostas) };
+  let previa = null;
+  if (financeiroCompleto(respostas)) {
+    const c = montarPerfil(respostas, parametros).capacidade;
+    campos.capacidade = c.capacidade;
+    campos.parcela_max = c.parcela_max;
+    previa = {
+      capacidade: c.capacidade_tela,
+      parcela_max: c.parcela_max === null ? null : Math.floor(c.parcela_max / 10) * 10,
+      limitada_por: c.limitada_por,
+      composicao: {
+        entrada: arredondarPara(c.composicao.entrada, 1_000),
+        permuta: arredondarPara(c.composicao.permuta, 1_000),
+        financiamento: Math.max(0, c.capacidade_tela - arredondarPara(c.composicao.entrada, 1_000) - arredondarPara(c.composicao.permuta, 1_000)),
+      },
+      aviso: AVISO_DE_SIMULACAO,
+    };
+  } else {
+    campos.capacidade = null;
+    campos.parcela_max = null;
+  }
+  await banco.atualizarSessao(sessao.id, campos);
+  return { status: 200, corpo: { respostas, proxima_pergunta: primeiraPerguntaEmBranco(respostas), previa, ...(deTeste ? { parametros_de_teste: true } : {}) } };
+}
+
+async function swipeCartoes(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  const { parametros } = await contexto(banco, pedido);
+  const sessao = await sessaoDoPedido(banco, pedido);
+  exigirFinanceiro(sessao.respostas);
+  const { imoveis } = await estoqueDoMatch(banco);
+  const perfil = montarPerfil(sessao.respostas, parametros);
+  const cartoes = escolherCartoes(candidatosDoSwipe(imoveis, perfil, parametros)).map((c) => ({
+    codigo: c.codigo, foto: c.foto, tipo: c.tipo, dormitorios: c.dormitorios, bairro: c.bairro,
+    etiquetas: c.etiquetas.map((e) => ({ id: e, nome: NOME_DA_ETIQUETA[e] ?? e })),
+  }));
+  return { status: 200, corpo: { cartoes, pular: cartoes.length === 0 } };
+}
+
+async function swipeRegistrar(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  const { parametros } = await contexto(banco, pedido);
+  const sessao = await sessaoDoPedido(banco, pedido);
+  exigirFinanceiro(sessao.respostas);
+  const codigo = lerCodigo(pedido.corpo.codigo);
+  // O gesto vai em "gesto": "acao" já é o nome da ação no corpo do pedido.
+  const acao = pedido.corpo.gesto;
+  if (acao !== "passar" && acao !== "curtir" && acao !== "amei") throw new ErroMatch(400, "gesto: use passar, curtir ou amei");
+  const ordem = pedido.corpo.ordem;
+  if (!Number.isInteger(ordem) || (ordem as number) < 1 || (ordem as number) > MAXIMO_DE_SWIPES) throw new ErroMatch(400, `ordem: de 1 a ${MAXIMO_DE_SWIPES}`);
+  const { imoveis } = await estoqueDoMatch(banco);
+  const imovel = imoveis.find((i) => i.codigo === codigo);
+  if (!imovel || triar(imovel, montarPerfil(sessao.respostas, parametros), parametros).fora !== null) throw new ErroMatch(400, "codigo: imóvel fora do swipe");
+  const anteriores = await banco.swipes(sessao.id);
+  if (!anteriores.some((g) => g.codigo === codigo) && anteriores.length >= MAXIMO_DE_SWIPES) throw new ErroMatch(400, "O swipe já terminou.");
+  await banco.gravarSwipe(sessao.id, codigo, acao, ordem as number);
+  const gestos = [...anteriores.filter((g) => g.codigo !== codigo), { codigo, acao }];
+  const etiquetasDe = Object.fromEntries(imoveis.map((i) => [i.codigo, i.etiquetas]));
+  const { saldos } = preferenciasDoSwipe(gestos, etiquetasDe);
+  await banco.atualizarSessao(sessao.id, { preferencias: saldos });
+  return { status: 200, corpo: { ok: true, total: gestos.length } };
+}
+
+async function resultado(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  const { parametros, deTeste } = await contexto(banco, pedido);
+  const sessao = await sessaoDoPedido(banco, pedido);
+  exigirFinanceiro(sessao.respostas);
+  const { imoveis, equivalentes } = await estoqueDoMatch(banco);
+  const bairro = sessao.respostas.rotina?.bairro;
+  const lugar = bairro ? centroDoBairro(bairro, imoveis.filter((i) => !i.coordenada_aproximada), equivalentes) : null;
+  const perfil = montarPerfil(sessao.respostas, parametros, { lugar, preferencias: preferidasDaSessao(sessao) });
+  const r = recomendar(imoveis, perfil, parametros);
+  const porCodigo = new Map(imoveis.map((i) => [i.codigo, i]));
+  const todos = [...r.matches, ...r.quase];
+  await banco.gravarResultados(sessao.id, todos.map((a, n) => ({
+    imovel_codigo: a.codigo, nota: a.nota, notas_bloco: a.notas_bloco, motivos: a.motivos,
+    custo_mensal: a.custo.custo_mensal, dinheiro_na_mao: a.custo.dinheiro_na_mao, posicao: n + 1, grupo: a.grupo,
+  })));
+  if (todos.length === 0) {
+    await banco.registrarEvento(sessao.id, "resultado_vazio", { capacidade: perfil.capacidade.capacidade_tela, bairro: bairro ?? null });
+  } else {
+    await banco.registrarEvento(sessao.id, "resultado_visto", { matches: r.matches.length, quase: r.quase.length });
+  }
+  return {
+    status: 200,
+    corpo: {
+      capacidade: perfil.capacidade.capacidade_tela,
+      parcela_max: perfil.capacidade.parcela_max === null ? null : Math.floor(perfil.capacidade.parcela_max / 10) * 10,
+      bairro_informado: bairro ?? null,
+      bairro_encontrado: bairro ? lugar !== null : null,
+      matches: r.matches.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch)),
+      quase: r.quase.map((a) => imovelDoResultado(a, porCodigo.get(a.codigo) as ImovelDoMatch)),
+      aviso: AVISO_DE_SIMULACAO,
+      ...(deTeste ? { parametros_de_teste: true } : {}),
+    },
+  };
+}
+
+// O lead do pedido de visita entra na etapa 7, pela mesma porta dos outros
+// leads. Até lá a ação confere tudo e responde que ainda não está ligada.
+async function visita(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  await contexto(banco, pedido);
+  const sessao = await sessaoDoPedido(banco, pedido);
+  const codigo = lerCodigo(pedido.corpo.codigo);
+  const { nome, whatsapp, aceite_lgpd } = pedido.corpo;
+  if (aceite_lgpd !== true) throw new ErroMatch(400, "Para pedir a visita, aceite a política de privacidade.");
+  const nomeLimpo = typeof nome === "string" ? nome.replace(/\s+/g, " ").trim() : "";
+  if (nomeLimpo.length < 2 || nomeLimpo.length > 80) throw new ErroMatch(400, "Informe seu nome.");
+  const digitos = typeof whatsapp === "string" ? whatsapp.replace(/\D/g, "") : "";
+  if (digitos.length < 10 || digitos.length > 13) throw new ErroMatch(400, "Informe um WhatsApp com DDD, por exemplo (67) 99999-0000.");
+  if (!(await banco.codigosDoResultado(sessao.id)).includes(codigo)) throw new ErroMatch(400, "codigo: escolha um imóvel do seu resultado.");
+  if (!(await banco.contar(`visita:${sessao.id}`, LIMITE_DE_VISITAS_POR_HORA, "hour"))) throw new ErroMatch(429, "Recebemos seu pedido. Se preferir, fale com a gente pelo WhatsApp.");
+  throw new ErroMatch(501, "O pedido de visita ainda não está ligado (etapa 7).");
+}
+
+async function evento(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  await contexto(banco, pedido);
+  const nome = pedido.corpo.nome;
+  if (typeof nome !== "string" || !EVENTOS_DO_NAVEGADOR.has(nome)) throw new ErroMatch(400, "nome: evento desconhecido");
+  const dados = pedido.corpo.dados ?? null;
+  if (dados !== null && (!ehObjeto(dados) || JSON.stringify(dados).length > 1_000)) throw new ErroMatch(400, "dados: até 1.000 letras");
+  const sessao = pedido.token || !EVENTOS_SEM_SESSAO.has(nome) ? await sessaoDoPedido(banco, pedido) : null;
+  if (nome === "imovel_aberto" && sessao) {
+    const codigo = lerCodigo((dados as Record<string, unknown> | null)?.codigo);
+    await banco.marcarClique(sessao.id, codigo);
+  }
+  await banco.registrarEvento(sessao?.id ?? null, nome, dados as Record<string, unknown> | null);
+  return { status: 200, corpo: { ok: true } };
+}
+
+const ACOES: Record<string, (banco: Banco, pedido: Pedido) => Promise<Resposta>> = {
+  sessao_criar: sessaoCriar,
+  vitrine,
+  respostas_salvar: respostasSalvar,
+  swipe_cartoes: swipeCartoes,
+  swipe_registrar: swipeRegistrar,
+  resultado,
+  visita,
+  evento,
+};
+
+// Ponto de entrada: limite por IP, ação conhecida, e erro vira resposta.
+export async function tratar(banco: Banco, pedido: Pedido): Promise<Resposta> {
+  try {
+    const acao = ACOES[pedido.acao];
+    if (!acao) throw new ErroMatch(400, "acao: desconhecida");
+    const dia = new Date().toISOString().slice(0, 10);
+    if (!(await banco.contar(`ip:${(await sha256(`${pedido.ip ?? "sem-ip"}|${dia}`)).slice(0, 40)}`, LIMITE_POR_IP))) {
+      throw new ErroMatch(429, "Muitas tentativas. Espere um minuto.");
+    }
+    return await acao(banco, pedido);
+  } catch (erro) {
+    if (erro instanceof ErroMatch) return { status: erro.status, corpo: { erro: erro.message } };
+    console.error("match", pedido.acao, erro);
+    return { status: 500, corpo: { erro: "Algo deu errado. Tente de novo em instantes." } };
+  }
+}

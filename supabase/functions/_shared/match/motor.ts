@@ -11,6 +11,7 @@ import {
 export type ImovelDoMatch = ImovelComValores & {
   codigo: string;
   titulo?: string | null;
+  cidade: string | null;
   bairro: string | null;
   dormitorios: number | null;
   suites: number | null;
@@ -19,6 +20,8 @@ export type ImovelDoMatch = ImovelComValores & {
   longitude: number | null;
   foto_principal?: string | null;
   fotos?: string[] | null;
+  // true quando a coordenada veio do centro do bairro (completarCoordenadas)
+  coordenada_aproximada?: boolean;
   // de match_imovel_perfil
   etiquetas: string[];
   aceita_permuta: boolean;
@@ -29,6 +32,8 @@ export type ImovelDoMatch = ImovelComValores & {
 export type Ponto = { lat: number; lng: number };
 
 export const RESIDENCIAIS = new Set(["CASA", "APARTAMENTO", "TWO STORY HOUSE"]);
+// Decisão de 08/12/2026: o match mostra só imóveis de Campo Grande.
+export const CIDADE_DO_MATCH = "campo-grande";
 export const BLOCOS = ["bolso", "localizacao", "formato", "tamanho", "gosto"] as const;
 export type Bloco = (typeof BLOCOS)[number];
 
@@ -121,7 +126,7 @@ export function montarPerfil(
 // --- Passo 1: eliminatórios ---------------------------------------------------
 
 export type MotivoDeFora =
-  | "tipo_fora" | "fora_do_match" | "sem_preco" | "acima_do_orcamento" | "parcela_alta"
+  | "tipo_fora" | "outra_cidade" | "fora_do_match" | "sem_preco" | "acima_do_orcamento" | "parcela_alta"
   | "poucos_quartos" | "escada" | "nao_aceita_troca";
 
 export type Triagem = { fora: MotivoDeFora } | { fora: null; grupo: "match" | "quase"; custo: Custo };
@@ -130,6 +135,7 @@ export const emCondominio = (i: ImovelDoMatch) => i.tipo === "APARTAMENTO" || i.
 
 export function triar(i: ImovelDoMatch, perfil: Perfil, p: Parametros): Triagem {
   if (!RESIDENCIAIS.has(i.tipo ?? "")) return { fora: "tipo_fora" };
+  if (slugDoBairro(i.cidade) !== CIDADE_DO_MATCH) return { fora: "outra_cidade" };
   if (!i.ativo_no_match) return { fora: "fora_do_match" };
   const preco = precoDoImovel(i);
   if (!(preco > 0)) return { fora: "sem_preco" };
@@ -217,7 +223,7 @@ export function distanciaKm(a: Ponto, b: Ponto): number {
 
 // Mesma chave do painel (painel/src/bairros.js) e do site: sem acento, minúsculas, hífens.
 export function slugDoBairro(nome: string | null | undefined): string {
-  return String(nome ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+  return String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 }
 
@@ -242,6 +248,19 @@ export function centroDoBairro(
     lat: pontos.reduce((t, i) => t + (i.latitude as number), 0) / pontos.length,
     lng: pontos.reduce((t, i) => t + (i.longitude as number), 0) / pontos.length,
   };
+}
+
+const temCoordenada = (i: { latitude: number | null; longitude: number | null }) => Boolean(i.latitude && i.longitude);
+
+// Decisão de 08/12/2026: imóvel sem coordenada (vazia ou 0,0) usa o centro do
+// bairro dele, calculado com os outros imóveis da mesma cidade.
+export function completarCoordenadas<T extends ImovelDoMatch>(imoveis: T[], equivalentes: { de_chave: string; para_nome: string }[] = []): T[] {
+  return imoveis.map((i) => {
+    if (temCoordenada(i)) return i;
+    const vizinhos = imoveis.filter((v) => v !== i && temCoordenada(v) && slugDoBairro(v.cidade) === slugDoBairro(i.cidade));
+    const centro = centroDoBairro(i.bairro, vizinhos, equivalentes);
+    return centro ? { ...i, latitude: centro.lat, longitude: centro.lng, coordenada_aproximada: true } : { ...i, latitude: null, longitude: null };
+  });
 }
 
 export const minutosAte = (i: ImovelDoMatch, lugar: Ponto | null, minutosPorKm: number): number | null =>

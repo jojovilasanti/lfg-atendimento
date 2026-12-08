@@ -502,3 +502,13 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
 - **Estoque do MVP:** 179 residenciais (CASA, APARTAMENTO, TWO STORY HOUSE), 174 em Campo Grande. `mobilia` está vazio e `aceita_pet` nunca é verdadeiro no Univen: as etiquetas mobiliado e aceita_pet vêm de `caracteristicas` ou da revisão do captador.
 - **Acesso:** o administrativo **não** vê os dados do match, porque não vê leads no sistema. O gestor vê tudo; o corretor vê o match dos leads que ele pode ver.
 - **leads.whatsapp** é único: o pedido de visita atualiza o lead daquele número (ou cria), como o formulário do site faz.
+
+## Decisões tomadas na Etapa 3 e na Etapa 4 (08/12/2026)
+
+- **Só Campo Grande:** o match mostra apenas imóveis com cidade Campo Grande. Hoje ficam de fora 5 (Coxim, Balneário Piçarras, Penha, Barra Velha e São Paulo).
+- **Imóvel sem coordenada** (vazia ou 0,0) usa o centro do bairro dele, calculado com os outros imóveis de Campo Grande. O resultado avisa que a localização é aproximada.
+- **Simulação:** a troca conta como entrada no limite do banco; no grupo "quase" a parcela também pode passar até 10%; "Ainda não sei" conta como financiamento; bloco sem informação (sem bairro, sem swipe) tem o peso dividido entre os outros.
+- **Uma função `match` com ações** no lugar das 7 funções: `sessao_criar`, `vitrine`, `respostas_salvar`, `swipe_cartoes`, `swipe_registrar`, `resultado`, `visita` e `evento` (os eventos do funil que só o navegador conhece).
+- **Limite de chamadas:** 60 por minuto por IP e por sessão; pedido de visita até 3 por hora por sessão. O contador fica em `interno.match_chamadas` (fora da API), apagado pela limpeza diária. O IP é guardado só como hash.
+- **Pedido de visita:** na Etapa 4 a ação confere tudo e responde que ainda não está ligada. O lead é criado na Etapa 7, pela mesma porta dos outros leads.
+- **Teste com o match desligado:** quem manda a chave do simulador usa a função mesmo com `ativo = false`. Enquanto o gestor não preenche os parâmetros, o teste usa valores de exemplo (11% ao ano, 80% financiado, ITBI 3%, cartório R$ 5 mil, 2,5 min por km) e a resposta vem marcada com `parametros_de_teste`. O público recebe "em configuração".

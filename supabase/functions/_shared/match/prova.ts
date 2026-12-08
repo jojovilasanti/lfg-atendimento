@@ -119,6 +119,27 @@ export const PERFIS: Record<string, { rotulo: string; respostas: Respostas }> = 
   investir: { rotulo: "Investir", respostas: { objetivo: "investir", pagamento: "a_vista" } },
 };
 
+// Exemplos da página de entrada (seção "veja um exemplo"): respostas completas
+// de cada perfil, só para ilustrar. O visitante não é ligado a elas.
+export const EXEMPLOS: Record<string, Respostas> = {
+  primeiro: {
+    objetivo: "morar", pagamento: "financiamento_fgts", usa_fgts: true, entrada_faixa: "50_100", renda_faixa: "5_8",
+    permuta: { tipo: "nao" }, familia: { pessoas: 2 }, formato: { tipo: ["casa"] },
+  },
+  familia: {
+    objetivo: "morar", pagamento: "financiamento", entrada_faixa: "100_200", renda_faixa: "12_18",
+    permuta: { tipo: "nao" }, familia: { pessoas: 4 }, troca_espaco: "espaco",
+  },
+  troca: {
+    objetivo: "morar", pagamento: "financiamento", entrada_faixa: "50_100", renda_faixa: "8_12",
+    permuta: { tipo: "imovel", valor_faixa: "100_200", so_com_troca: false }, familia: { pessoas: 3 },
+  },
+  investir: {
+    objetivo: "investir", pagamento: "a_vista", entrada_faixa: "mais_400", permuta: { tipo: "nao" },
+    familia: { pessoas: 1 }, formato: { tipo: ["apartamento"] }, troca_lazer: "valor",
+  },
+};
+
 const respondida = (r: Respostas, chave: string): boolean => {
   switch (chave) {
     case "renda_faixa": return r.pagamento === "a_vista" || Boolean(r.renda_faixa || r.parcela_faixa);
