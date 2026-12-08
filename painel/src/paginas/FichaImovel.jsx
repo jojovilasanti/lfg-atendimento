@@ -11,6 +11,7 @@ import { NOME_DA_ORIGEM, quandoFoi } from "./CliquesWhatsapp.jsx";
 import { NotaDeQualidade } from "./Imoveis.jsx";
 import { VisitasDoImovel } from "./Agenda.jsx";
 import { AjustesParaPortais } from "./Portais.jsx";
+import { MatchDoImovel } from "./MatchDoImovel.jsx";
 import { BotaoCompartilhar, NumerosDoCompartilhamento } from "../compartilhar.jsx";
 
 function BaixarFotos({ imovel, aoFechar }) {
@@ -198,6 +199,7 @@ export default function FichaImovel({ codigo, voltar, abrir }) {
             ) : <p className="pequeno mudo" style={{ margin: "8px 0 0" }}>Tudo certo para publicar nos portais.</p>}
           </div>
           {i.ativo && <AjustesParaPortais imovel={i} podeEditar={souGestor || ehMinhaCaptacao(i, eu)} />}
+          {i.ativo && i.venda && <MatchDoImovel imovel={i} podeEditar={souGestor || ehMinhaCaptacao(i, eu)} />}
           {proprio && (proprietarios.length > 0 || podeEditar) && (
             <div className="painel">
               <h3>Proprietário{proprietarios.length > 1 ? "s" : ""}</h3>
