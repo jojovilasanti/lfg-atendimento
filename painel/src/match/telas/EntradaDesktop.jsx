@@ -49,8 +49,8 @@ function linhasDoExemplo(perfil) {
   return linhas.slice(0, 6);
 }
 
-// Imóvel de exemplo para o topo e para "O custo real": o primeiro dos exemplos
-// com condomínio e IPTU informados (a barra fica completa); senão, o primeiro.
+// Imóveis dos exemplos, de "A família cresceu" primeiro, para o topo e para
+// "O custo real".
 function imoveisDosExemplos(vitrine) {
   const ordem = [PERFIL_INICIAL, ...PERFIS.filter((p) => p !== PERFIL_INICIAL)];
   return ordem.flatMap((p) => (vitrine?.exemplos?.[p]?.imoveis ?? []).map((i) => ({ ...i, perfil: p })));
@@ -404,7 +404,9 @@ function CustoReal({ vitrine, exemplo }) {
 export default function EntradaDesktop(props) {
   const { vitrine, iniciar, comecando } = props;
   const imoveis = imoveisDosExemplos(vitrine);
-  const destaque = imoveis.find((i) => i.custo && i.custo.condominio > 0) ?? imoveis[0] ?? null;
+  // No topo, um imóvel financiado (o custo por mês inclui a parcela),
+  // começando por "A família cresceu", como no canvas.
+  const destaque = imoveis.find((i) => i.custo && i.custo.parcela > 0) ?? imoveis[0] ?? null;
   const exemploDeCusto = imoveis.find((i) => i.custo && i.custo.parcela > 0 && i.custo.condominio > 0 && i.custo.iptu_mensal > 0)
     ?? imoveis.find((i) => i.custo && i.custo.parcela > 0 && (i.custo.condominio > 0 || i.custo.iptu_mensal > 0))
     ?? imoveis.find((i) => i.custo)
