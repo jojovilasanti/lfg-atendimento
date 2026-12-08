@@ -2,11 +2,11 @@
 // mão, tempo até o lugar informado e por que deu match
 // (docs/match-design/Imovel.dc.html). Os números vêm do resultado do servidor.
 import { useEffect, useState } from "react";
-import { AnelDaNota, AvisoDeErro, BotaoVoltar, Carregando, Foto, Link, nomeDoImovel, reais, Rodape, useTitulo } from "../comum.jsx";
+import { AnelDaNota, AvisoDeErro, BotaoVoltar, Carregando, Foto, Link, linkDoImovelNoSite, nomeDoImovel, reais, Rodape, useTitulo } from "../comum.jsx";
 import { useEstado } from "../estado.js";
 import { carregarResultado, tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
-import { linkDoImovelNoSite, Motivos } from "./Resultado.jsx";
+import { Motivos } from "./Resultado.jsx";
 
 const CORES = { parcela: "#003654", condominio: "#5a9bc0", iptu: "#94bf0b" };
 

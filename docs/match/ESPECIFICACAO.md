@@ -528,3 +528,16 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
 - **Motivo contra:** "Não tem…" deixa de citar térrea, sobrado e condomínio, que já contam na pergunta 6.
 - **Mandar no WhatsApp:** manda o nome, o bairro, o preço e a nota de cada match, com o link do imóvel no site e o link do match. Não manda renda nem entrada. O link `/match/r/[id]` da especificação ainda não existe.
 - **Política de privacidade:** `/match/privacidade` tem um rascunho com o que o sistema faz de fato. O texto final é do gestor.
+
+## Decisões tomadas na Etapa 6 (08/12/2026)
+
+- **Duas entradas, um endereço:** até 959 px, `/match` mostra a entrada do celular (canvas Main). A partir de 960 px, mostra a página desktop (canvas Desktop), na largura toda. A vitrine animada, os exemplos e o celular fixo ficam só no desktop, como no canvas.
+- **Exemplos com o estoque de hoje:** as respostas de cada perfil vêm de `EXEMPLOS` em `prova.ts`. O imóvel recomendado, a nota, o motivo e o custo por mês vêm da vitrine do servidor. A vitrine passou a mandar as etiquetas de cada imóvel e, nos exemplos, a parcela, o condomínio, o IPTU e o custo por mês.
+- **O que mudou do canvas:**
+  - "Fazer a prova completa" virou "Fazer a prova com este perfil": a prova já começa com as respostas daquele perfil.
+  - "Ver a análise deste exemplo" virou "Ver este imóvel no site": sem sessão não existe análise.
+  - Os botões "Ou comece pelo valor" saíram: a prova não pergunta o valor do imóvel.
+  - No passo 4, "o corretor" virou "a equipe da LFG": quem responde primeiro no WhatsApp é a Thais.
+- **"O custo real"** mostra um imóvel dos exemplos com condomínio e IPTU informados. Se nenhum tiver, mostra o que houver e escreve "Não informado".
+- **Moldura do celular:** `painel/public/match/celular-lfg.png`, exportada do canvas. Na publicação, o Caddy precisa entregar os arquivos que existem em `/match/` antes de cair no `match/index.html`.
+- **Desempenho:** medido no navegador sem limitar a rede: LCP de 0,27 s no celular e 0,29 s no desktop (o título é o maior elemento), CLS de 0,001 e 0. O Lighthouse não foi rodado, porque não está instalado.

@@ -159,7 +159,7 @@ const preferidasDaSessao = (s: Sessao) => Object.fromEntries(Object.entries(s.pr
 function vitrineDoImovel(i: ImovelDoMatch) {
   return {
     codigo: i.codigo, tipo: i.tipo, bairro: i.bairro, cidade: i.cidade, dormitorios: i.dormitorios,
-    foto: i.foto_principal || (i.fotos ?? [])[0] || null, preco: precoDoImovel(i),
+    foto: i.foto_principal || (i.fotos ?? [])[0] || null, preco: precoDoImovel(i), etiquetas: i.etiquetas,
   };
 }
 
@@ -232,7 +232,11 @@ async function vitrine(banco: Banco, pedido: Pedido): Promise<Resposta> {
       capacidade: p.capacidade.capacidade_tela,
       imoveis: r.matches.map((a) => {
         const i = comFoto.find((x) => x.codigo === a.codigo) as ImovelDoMatch;
-        return { ...vitrineDoImovel(i), nota: a.nota, rotulo: a.rotulo, motivo: a.motivos.a_favor[0]?.texto ?? null };
+        // O custo por mês do exemplo sai daqui, para a entrada não fazer conta.
+        return {
+          ...vitrineDoImovel(i), suites: i.suites, vagas: i.vagas, nota: a.nota, rotulo: a.rotulo, motivo: a.motivos.a_favor[0]?.texto ?? null,
+          custo: { parcela: a.custo.parcela, condominio: a.custo.condominio, iptu_mensal: a.custo.iptu_mensal, custo_mensal: a.custo.custo_mensal },
+        };
       }),
     };
   }

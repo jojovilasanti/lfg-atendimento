@@ -358,4 +358,20 @@ describe("vitrine", () => {
     const bairros = (c as unknown as { bairros: string[] }).bairros;
     assert.ok(bairros.length > 0 && new Set(bairros).size === bairros.length);
   });
+
+  it("cada exemplo traz o custo por mês calculado no servidor e as etiquetas", async () => {
+    const c = (await chamar("vitrine")).corpo as {
+      faixa: { etiquetas: string[] }[];
+      exemplos: Record<string, { imoveis: { custo: { parcela: number; custo_mensal: number }; etiquetas: string[] }[] }>;
+    };
+    assert.ok(c.faixa.every((i) => Array.isArray(i.etiquetas)));
+    const imoveis = Object.values(c.exemplos).flatMap((e) => e.imoveis);
+    assert.ok(imoveis.length > 0);
+    for (const i of imoveis) {
+      assert.ok(i.custo.custo_mensal >= i.custo.parcela);
+      assert.ok(Array.isArray(i.etiquetas));
+    }
+    // Investir é à vista: sem parcela.
+    assert.ok(c.exemplos.investir.imoveis.every((i) => i.custo.parcela === 0));
+  });
 });

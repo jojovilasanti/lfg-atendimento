@@ -1,12 +1,13 @@
-// Entrada do match no celular (docs/match-design/Main.dc.html): título, leque
-// de fotos, Começar agora, perfis prontos e como funciona. A página de entrada
-// completa, com o desktop e as animações, é a etapa 6.
+// Entrada do match. No celular (docs/match-design/Main.dc.html): título, leque
+// de fotos, Começar agora, perfis prontos e como funciona. A partir de 960 px,
+// a página desktop (EntradaDesktop.jsx, docs/match-design/Desktop.dc.html).
 import { useEffect, useState } from "react";
 import { registrar } from "../api.js";
-import { AvisoDeErro, ENDERECO_DO_SITE, Foto, Link, Rodape, useTitulo } from "../comum.jsx";
+import { AvisoDeErro, ENDERECO_DO_SITE, Foto, fotosDoLeque, Link, Rodape, useTitulo, useTelaLarga } from "../comum.jsx";
 import { mudarEstado, useEstado } from "../estado.js";
 import { carregarVitrine, comecar, ORIGEM_VALIDA } from "../fluxo.js";
 import { caminho } from "../rotas.js";
+import EntradaDesktop from "./EntradaDesktop.jsx";
 
 const PERFIS_DA_ENTRADA = [
   { id: "primeiro", titulo: "Primeiro imóvel", texto: "Com financiamento e FGTS", icone: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
@@ -15,13 +16,14 @@ const PERFIS_DA_ENTRADA = [
   { id: "investir", titulo: "Investir", texto: "Comprar para alugar", icone: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> },
 ];
 
-export default function Entrada() {
+// O que as duas versões da entrada fazem igual: guardar a origem, contar a
+// visita, carregar a vitrine e começar a prova (livre ou por um perfil).
+function useInicio() {
   const { vitrine, token, respostas } = useEstado();
   const [erro, setErro] = useState(null);
   const [comecando, setComecando] = useState(null);
   const busca = new URLSearchParams(window.location.search);
   const expirou = busca.get("expirou") === "1";
-  useTitulo(null);
 
   useEffect(() => {
     const origem = (busca.get("origem") ?? "").toLowerCase();
@@ -43,9 +45,19 @@ export default function Entrada() {
     }
   }
 
-  const fotos = (vitrine?.faixa ?? []).filter((i) => i.foto);
-  const leque = [fotos[Math.floor(fotos.length / 2)], fotos[1], fotos[fotos.length - 2]];
-  const emAndamento = token && Object.keys(respostas ?? {}).length > 0;
+  const emAndamento = Boolean(token && Object.keys(respostas ?? {}).length > 0);
+  return { vitrine, erro, comecando, iniciar, expirou, emAndamento };
+}
+
+export default function Entrada() {
+  const larga = useTelaLarga();
+  const inicio = useInicio();
+  useTitulo(null);
+  return larga ? <EntradaDesktop {...inicio} /> : <EntradaCelular {...inicio} />;
+}
+
+function EntradaCelular({ vitrine, erro, comecando, iniciar, expirou, emAndamento }) {
+  const leque = fotosDoLeque(vitrine);
 
   return (
     <div className="m-tela m-tela--clara m-entrada">

@@ -4,13 +4,11 @@
 import { useEffect, useState } from "react";
 import { registrar } from "../api.js";
 import {
-  AnelDaNota, AvisoDeErro, Carregando, emMil, ENDERECO_DO_SITE, Foto, IconeAtencao, IconeCerto, Link, nomeDoImovel, reais, resumoDoImovel, Rodape, useTitulo,
+  AnelDaNota, AvisoDeErro, Carregando, emMil, Foto, IconeAtencao, IconeCerto, Link, linkDoImovelNoSite, nomeDoImovel, reais, resumoDoImovel, Rodape, useTitulo,
 } from "../comum.jsx";
 import { lerEstado, useEstado } from "../estado.js";
 import { carregarResultado, tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
-
-export const linkDoImovelNoSite = (empresa, codigo) => `${empresa?.endereco_site ?? ENDERECO_DO_SITE}/comprar/imovel/${encodeURIComponent(codigo)}/`;
 
 function CartaoDoMatch({ imovel, posicao, melhor }) {
   const destino = caminho("imovel", imovel.codigo);

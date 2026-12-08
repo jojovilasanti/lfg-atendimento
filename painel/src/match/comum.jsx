@@ -1,6 +1,6 @@
 // Peças repetidas nas telas do match: links, botões, anel da nota, fotos,
 // rodapé com o CRECI e o jeito de escrever valores.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useEstado } from "./estado.js";
 import { aoClicarNoLink, caminho } from "./rotas.js";
 
@@ -35,6 +35,13 @@ export function resumoDoImovel(i, { bairro = true } = {}) {
   if (i.dormitorios) partes.push(plural(i.dormitorios, "quarto", "quartos"));
   if (i.vagas) partes.push(plural(i.vagas, "vaga", "vagas"));
   return partes.join(", ");
+}
+
+// As 3 fotos do leque do topo da entrada: uma do meio da faixa (de preço) e
+// duas das pontas.
+export function fotosDoLeque(vitrine) {
+  const fotos = (vitrine?.faixa ?? []).filter((i) => i.foto);
+  return [fotos[Math.floor(fotos.length / 2)], fotos[1], fotos[fotos.length - 2]];
 }
 
 // --- Navegação ----------------------------------------------------------------
@@ -165,3 +172,20 @@ export function useTitulo(titulo) {
 }
 
 export const ENDERECO_DO_SITE = "https://www.lfgimoveis.com.br";
+
+// A partir de 960 px a entrada vira a página desktop; as outras telas seguem
+// na coluna de 560 px.
+const TELA_LARGA = "(min-width: 960px)";
+export function useTelaLarga() {
+  return useSyncExternalStore(
+    (f) => {
+      const consulta = window.matchMedia(TELA_LARGA);
+      consulta.addEventListener("change", f);
+      return () => consulta.removeEventListener("change", f);
+    },
+    () => window.matchMedia(TELA_LARGA).matches,
+  );
+}
+
+// Link do imóvel no site da LFG.
+export const linkDoImovelNoSite = (empresa, codigo) => `${empresa?.endereco_site ?? ENDERECO_DO_SITE}/comprar/imovel/${encodeURIComponent(codigo)}/`;
