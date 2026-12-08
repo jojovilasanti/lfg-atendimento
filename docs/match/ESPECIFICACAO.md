@@ -540,4 +540,9 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
   - No passo 4, "o corretor" virou "a equipe da LFG": quem responde primeiro no WhatsApp é a Thais.
 - **"O custo real"** mostra um imóvel dos exemplos com condomínio e IPTU informados. Se nenhum tiver, mostra o que houver e escreve "Não informado".
 - **Moldura do celular:** `painel/public/match/celular-lfg.png`, exportada do canvas. Na publicação, o Caddy precisa entregar os arquivos que existem em `/match/` antes de cair no `match/index.html`.
-- **Desempenho:** medido no navegador sem limitar a rede: LCP de 0,27 s no celular e 0,29 s no desktop (o título é o maior elemento), CLS de 0,001 e 0. O Lighthouse não foi rodado, porque não está instalado.
+- **Desempenho:** medido no navegador sem limitar a rede: LCP de 0,27 s no celular e 0,29 s no desktop (o título é o maior elemento), CLS de 0,001 e 0.
+- **Lighthouse (08/12), no build de produção servido pelo `vite preview` com `VITE_MATCH_LOCAL=1`:**
+  - Celular: desempenho 99, acessibilidade 100, boas práticas 100, SEO 92 (LCP 1,6 s, CLS 0).
+  - Desktop: desempenho 100, acessibilidade 100, boas práticas 100, SEO 92 (LCP 0,6 s, CLS 0,032).
+  - O SEO 92 é só o `robots.txt`, que o servidor local responde com a página. Em produção ele vem do Caddy.
+  - Para chegar a 100 em acessibilidade: o texto que aparece com a rolagem começa mais visível, os passos inativos do celular passaram de 35% para 60% de opacidade e a bolinha de cor da lista de custos foi para dentro do `dt`.

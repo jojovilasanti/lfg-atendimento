@@ -1,7 +1,8 @@
 // Conversa com a função "match" do Supabase. O navegador não fala com as
 // tabelas: só manda a ação e mostra o que o servidor calculou.
 // No desenvolvimento, /match-api passa pelo vite.config.js (chave do simulador).
-const ENDERECO = import.meta.env.DEV ? "/match-api" : "https://nlbonjxmzmwsyuirxnzu.supabase.co/functions/v1/match";
+// VITE_MATCH_LOCAL=1 no build só para medir o build aqui com o "vite preview".
+const ENDERECO = import.meta.env.DEV || import.meta.env.VITE_MATCH_LOCAL === "1" ? "/match-api" : "https://nlbonjxmzmwsyuirxnzu.supabase.co/functions/v1/match";
 // Chave pública do projeto (a mesma do painel): pode ficar no navegador.
 const CHAVE_PUBLICA = "sb_publishable_oKbJ2oePBC6Lc916feMfSQ_qlsizS69";
 

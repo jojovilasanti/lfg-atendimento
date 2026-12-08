@@ -23,34 +23,34 @@ function matchLocal() {
       return "";
     }
   };
+  const repasse = {
+    "/match-api": {
+      target: "https://nlbonjxmzmwsyuirxnzu.supabase.co",
+      changeOrigin: true,
+      rewrite: () => "/functions/v1/match",
+      configure: (proxy) => {
+        proxy.on("proxyReq", (pedido) => {
+          const chave = lerChave();
+          if (chave) pedido.setHeader("x-simulador-chave", chave);
+          pedido.removeHeader("origin");
+        });
+      },
+    },
+  };
+  const entregarMatch = (servidor) => {
+    servidor.middlewares.use((pedido, _resposta, seguir) => {
+      const caminho = (pedido.url ?? "").split("?")[0];
+      if (/^\/match(\/|$)/.test(caminho) && !/\.[a-z0-9]+$/i.test(caminho)) pedido.url = "/match/index.html";
+      seguir();
+    });
+  };
+  // Também no "vite preview", para medir o build de produção aqui (Lighthouse).
   return {
     name: "match-local",
     apply: "serve",
-    config: () => ({
-      server: {
-        proxy: {
-          "/match-api": {
-            target: "https://nlbonjxmzmwsyuirxnzu.supabase.co",
-            changeOrigin: true,
-            rewrite: () => "/functions/v1/match",
-            configure: (proxy) => {
-              proxy.on("proxyReq", (pedido) => {
-                const chave = lerChave();
-                if (chave) pedido.setHeader("x-simulador-chave", chave);
-                pedido.removeHeader("origin");
-              });
-            },
-          },
-        },
-      },
-    }),
-    configureServer(servidor) {
-      servidor.middlewares.use((pedido, _resposta, seguir) => {
-        const caminho = (pedido.url ?? "").split("?")[0];
-        if (/^\/match(\/|$)/.test(caminho) && !/\.[a-z0-9]+$/i.test(caminho)) pedido.url = "/match/index.html";
-        seguir();
-      });
-    },
+    config: () => ({ server: { proxy: repasse }, preview: { proxy: repasse } }),
+    configureServer: entregarMatch,
+    configurePreviewServer: entregarMatch,
   };
 }
 

@@ -383,8 +383,7 @@ function CustoReal({ vitrine, exemplo }) {
             <dl className="m-d-custo__lista">
               {partes.map((p) => (
                 <div key={p.nome}>
-                  <span style={{ background: p.cor }} />
-                  <dt>{p.nome}</dt>
+                  <dt><span className="m-d-custo__ponto" style={{ background: p.cor }} aria-hidden="true" />{p.nome}</dt>
                   <dd>{p.valor === null ? "Não informado" : p.valor === 0 ? "Não tem" : reais(p.valor)}</dd>
                 </div>
               ))}
