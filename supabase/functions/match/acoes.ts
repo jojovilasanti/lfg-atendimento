@@ -10,7 +10,10 @@ import {
   centroDoBairro, chaveDoBairro, completarCoordenadas, candidatosDoSwipe, CIDADE_DO_MATCH, escolherCartoes, type Gesto, type ImovelDoMatch,
   montarPerfil, NOME_DA_ETIQUETA, pesosDaProva, preferenciasDoSwipe, recomendar, slugDoBairro, triar, type Avaliacao,
 } from "../_shared/match/motor.ts";
-import { EXEMPLOS, financeiroCompleto, PERFIS, primeiraPerguntaEmBranco, type Respostas, validarRespostas } from "../_shared/match/prova.ts";
+import {
+  EXEMPLOS, FAIXAS_ENTRADA, FAIXAS_PARCELA, FAIXAS_PERMUTA, FAIXAS_RENDA, financeiroCompleto, FORMATOS, OBJETIVOS, type Opcao, PAGAMENTOS, PERFIS,
+  primeiraPerguntaEmBranco, QUANDO_MUDAR, type Respostas, temperaturaDoLead, TIPOS_DE_TROCA, TROCA_ESPACO, TROCA_LAZER, validarRespostas,
+} from "../_shared/match/prova.ts";
 import { AVISO_DE_SIMULACAO, type Parametros, parametrosQueFaltam, precoDoImovel } from "../_shared/match/simulacao.ts";
 
 export type Sessao = {
@@ -21,6 +24,7 @@ export type Sessao = {
   pesos?: unknown;
   expira_em: string;
   lead_id: string | null;
+  origem?: string | null;
 };
 
 export type LinhaDoResultado = {
@@ -35,6 +39,16 @@ export type LinhaDoResultado = {
 };
 
 export type Equivalente = { de_chave: string; para_nome: string };
+
+// O que a função do banco (match_pedir_visita) recebe: o lead entra pela mesma
+// porta do formulário do site e segue captador, rodízio e bolsão.
+export type PedidoDeVisita = {
+  sessao: string; codigo: string; nome: string; whatsapp: string; assunto: "visita" | "simular";
+  ficha: Record<string, unknown>; resumo: string; temperatura: string | null; campanha: string;
+  // Chave do simulador: o lead nasce como sim-match-<número> e não vai a corretor.
+  teste: boolean;
+};
+export type VisitaPedida = { lead_id: string; novo: boolean; situacao: string | null; corretor_id: string | null };
 
 // Dados da imobiliária que as telas mostram (rodapé com o CRECI, volta ao site).
 export type Empresa = { nome: string | null; creci: string | null; endereco_site: string | null };
@@ -51,7 +65,9 @@ export interface Banco {
   swipes(sessaoId: string): Promise<Gesto[]>;
   gravarSwipe(sessaoId: string, codigo: string, acao: Gesto["acao"], ordem: number): Promise<void>;
   gravarResultados(sessaoId: string, linhas: LinhaDoResultado[]): Promise<void>;
-  codigosDoResultado(sessaoId: string): Promise<string[]>;
+  resultadoDaSessao(sessaoId: string): Promise<LinhaDoResultado[]>;
+  pedirVisita(p: PedidoDeVisita): Promise<VisitaPedida>;
+  avisarCorretor(corretorId: string, leadId: string, titulo: string, texto: string): Promise<void>;
   marcarClique(sessaoId: string, codigo: string): Promise<void>;
   registrarEvento(sessaoId: string | null, nome: string, dados: Record<string, unknown> | null): Promise<void>;
 }
@@ -365,21 +381,133 @@ async function resultado(banco: Banco, pedido: Pedido): Promise<Resposta> {
   };
 }
 
-// O lead do pedido de visita entra na etapa 7, pela mesma porta dos outros
-// leads. Até lá a ação confere tudo e responde que ainda não está ligada.
+// --- Pedido de visita (etapa 7) ------------------------------------------------------
+
+const rotuloDe = (opcoes: Opcao[], id: string | undefined) => (id ? opcoes.find((o) => o.id === id)?.rotulo ?? id : null);
+const rotulosDe = (opcoes: Opcao[], ids: string[] | undefined) => (ids?.length ? ids.map((id) => rotuloDe(opcoes, id)).join(" ou ") : null);
+const milhar = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+export function emReais(valor: number): string {
+  if (valor >= 1_000_000) {
+    const milhoes = Math.floor(valor / 100_000) / 10;
+    return `R$ ${String(milhoes).replace(".", ",")} ${milhoes >= 2 ? "milhões" : "milhão"}`;
+  }
+  if (valor >= 10_000) return `R$ ${Math.floor(valor / 1_000)} mil`;
+  return `R$ ${milhar(valor)}`;
+}
+const NOME_DO_TIPO: Record<string, string> = { CASA: "casa", APARTAMENTO: "apartamento", "TWO STORY HOUSE": "sobrado" };
+
+// As respostas em texto, como a pessoa viu na prova. Só faixas: nenhum valor exato.
+export function respostasEmTexto(r: Respostas): Record<string, string | boolean | number | null> {
+  const faixa = (faixas: { id: string; rotulo: string }[], id: string | undefined) => (id ? faixas.find((f) => f.id === id)?.rotulo ?? id : null);
+  const texto = {
+    objetivo: rotuloDe(OBJETIVOS, r.objetivo),
+    pagamento: rotuloDe(PAGAMENTOS, r.pagamento),
+    entrada: faixa(FAIXAS_ENTRADA, r.entrada_faixa),
+    usa_fgts: r.usa_fgts ?? null,
+    renda_familiar: faixa(FAIXAS_RENDA, r.renda_faixa),
+    parcela_que_cabe: faixa(FAIXAS_PARCELA, r.parcela_faixa),
+    troca: r.permuta && r.permuta.tipo !== "nao"
+      ? [rotuloDe(TIPOS_DE_TROCA, r.permuta.tipo), faixa(FAIXAS_PERMUTA, r.permuta.valor_faixa), r.permuta.so_com_troca ? "só compra com a troca" : null]
+        .filter(Boolean).join(", ")
+      : r.permuta ? "Não" : null,
+    tipo: rotulosDe(FORMATOS.tipo, r.formato?.tipo),
+    andares: rotulosDe(FORMATOS.andares, r.formato?.andares),
+    local: rotulosDe(FORMATOS.local, r.formato?.local),
+    pessoas: r.familia?.pessoas ?? null,
+    pet: r.familia?.pet ?? null,
+    evita_escada: r.familia?.escada ?? null,
+    prefere: [rotuloDe(TROCA_ESPACO, r.troca_espaco), rotuloDe(TROCA_LAZER, r.troca_lazer)].filter(Boolean).join("; ") || null,
+    bairro_da_rotina: r.rotina?.bairro ?? null,
+    quando_quer_mudar: rotuloDe(QUANDO_MUDAR, r.rotina?.mudar),
+    bairros_preferidos: r.bairros_preferidos?.length ? r.bairros_preferidos.join(", ") : null,
+  };
+  return Object.fromEntries(Object.entries(texto).filter(([, v]) => v !== null && v !== ""));
+}
+
+// Frase pronta para o corretor (especificação, "Integração com leads").
+export function resumoDaVisita(
+  r: Respostas, capacidade: { capacidade_tela: number; parcela_max: number | null },
+  escolhido: { codigo: string; tipo: string | null; bairro: string | null; nota: number }, assunto: "visita" | "simular",
+): string {
+  const partes: string[] = [];
+  const pessoas = r.familia?.pessoas;
+  if (pessoas) partes.push(`${pessoas} ${pessoas === 1 ? "pessoa" : "pessoas"}`);
+  if (capacidade.capacidade_tela > 0) partes.push(`até ${emReais(capacidade.capacidade_tela)}`);
+  if (capacidade.parcela_max !== null) partes.push(`parcela até R$ ${milhar(Math.floor(capacidade.parcela_max / 10) * 10)}`);
+  else if (r.pagamento === "a_vista") partes.push("compra à vista");
+  if (r.permuta && r.permuta.tipo !== "nao") partes.push(`tem ${(rotuloDe(TIPOS_DE_TROCA, r.permuta.tipo) ?? "").toLowerCase()} para dar na troca`);
+  const formato = [rotulosDe(FORMATOS.tipo, r.formato?.tipo), rotulosDe(FORMATOS.andares, r.formato?.andares), rotulosDe(FORMATOS.local, r.formato?.local)]
+    .filter(Boolean).join(" ").toLowerCase();
+  if (formato) partes.push(`quer ${formato}`);
+  const mudar = rotuloDe(QUANDO_MUDAR, r.rotina?.mudar);
+  if (mudar) partes.push(`quer mudar ${mudar.toLowerCase()}`);
+  const imovel = `imóvel ${escolhido.codigo}${escolhido.tipo ? ` (${NOME_DO_TIPO[escolhido.tipo] ?? escolhido.tipo.toLowerCase()}${escolhido.bairro ? ` no ${escolhido.bairro}` : ""}, nota ${escolhido.nota})` : ` (nota ${escolhido.nota})`}`;
+  const pedido = assunto === "simular" ? `Quer simular o financiamento do ${imovel} com um especialista.` : `Escolheu o ${imovel}.`;
+  return `Match: ${partes.length ? `${partes.join(", ")}.` : "sem respostas."} ${pedido}`.replace(/\s+/g, " ").trim();
+}
+
+// O pedido de visita vira lead pela mesma porta do formulário do site. O
+// visitante só recebe "ok": nada do corretor nem do lead volta para ele.
 async function visita(banco: Banco, pedido: Pedido): Promise<Resposta> {
-  await contexto(banco, pedido);
+  const { parametros } = await contexto(banco, pedido);
   const sessao = await sessaoDoPedido(banco, pedido);
   const codigo = lerCodigo(pedido.corpo.codigo);
-  const { nome, whatsapp, aceite_lgpd } = pedido.corpo;
+  const { nome, whatsapp, aceite_lgpd, assunto } = pedido.corpo;
   if (aceite_lgpd !== true) throw new ErroMatch(400, "Para pedir a visita, aceite a política de privacidade.");
-  const nomeLimpo = typeof nome === "string" ? nome.replace(/\s+/g, " ").trim() : "";
+  if (assunto !== undefined && assunto !== null && assunto !== "visita" && assunto !== "simular") throw new ErroMatch(400, "assunto: inválido");
+  const nomeLimpo = typeof nome === "string" ? nome.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim() : "";
   if (nomeLimpo.length < 2 || nomeLimpo.length > 80) throw new ErroMatch(400, "Informe seu nome.");
   const digitos = typeof whatsapp === "string" ? whatsapp.replace(/\D/g, "") : "";
   if (digitos.length < 10 || digitos.length > 13) throw new ErroMatch(400, "Informe um WhatsApp com DDD, por exemplo (67) 99999-0000.");
-  if (!(await banco.codigosDoResultado(sessao.id)).includes(codigo)) throw new ErroMatch(400, "codigo: escolha um imóvel do seu resultado.");
+  const linhas = await banco.resultadoDaSessao(sessao.id);
+  const escolhida = linhas.find((l) => l.imovel_codigo === codigo);
+  if (!escolhida) throw new ErroMatch(400, "codigo: escolha um imóvel do seu resultado.");
   if (!(await banco.contar(`visita:${sessao.id}`, LIMITE_DE_VISITAS_POR_HORA, "hour"))) throw new ErroMatch(429, "Recebemos seu pedido. Se preferir, fale com a gente pelo WhatsApp.");
-  throw new ErroMatch(501, "O pedido de visita ainda não está ligado (etapa 7).");
+
+  // A capacidade sai da mesma conta do resultado, feita aqui no servidor.
+  const { imoveis, equivalentes } = await estoqueDoMatch(banco);
+  const bairro = sessao.respostas.rotina?.bairro;
+  const lugar = bairro ? centroDoBairro(bairro, imoveis.filter((i) => !i.coordenada_aproximada), equivalentes) : null;
+  const perfil = montarPerfil(sessao.respostas, parametros, { lugar, preferencias: preferidasDaSessao(sessao) });
+  const imovel = imoveis.find((i) => i.codigo === codigo) ?? null;
+  const tipoDoPedido = assunto === "simular" ? "simular" : "visita";
+  const capacidade = {
+    capacidade_tela: perfil.capacidade.capacidade_tela,
+    parcela_max: perfil.capacidade.parcela_max === null ? null : Math.floor(perfil.capacidade.parcela_max / 10) * 10,
+  };
+  const resumo = resumoDaVisita(sessao.respostas, capacidade, { codigo, tipo: imovel?.tipo ?? null, bairro: imovel?.bairro ?? null, nota: escolhida.nota }, tipoDoPedido);
+  const motivosAFavor = (m: unknown) =>
+    ((m as { a_favor?: { texto: string }[] } | null)?.a_favor ?? []).map((x) => x.texto).slice(0, 3);
+  const ficha = {
+    sessao: sessao.id,
+    pedido: tipoDoPedido === "simular" ? "simular financiamento" : "visita",
+    pedido_em: new Date().toISOString(),
+    perfil_pronto: sessao.perfil ? PERFIS[sessao.perfil]?.rotulo ?? sessao.perfil : null,
+    porta_de_entrada: sessao.origem ?? null,
+    respostas: respostasEmTexto(sessao.respostas),
+    capacidade: capacidade.capacidade_tela,
+    parcela_max: capacidade.parcela_max,
+    curtiu_no_swipe: Object.keys(preferidasDaSessao(sessao)).map((e) => NOME_DA_ETIQUETA[e] ?? e),
+    imovel_escolhido: {
+      codigo, nota: escolhida.nota, grupo: escolhida.grupo, custo_mensal: escolhida.custo_mensal, dinheiro_na_mao: escolhida.dinheiro_na_mao,
+      motivos: motivosAFavor(escolhida.motivos),
+    },
+    resultado: [...linhas].sort((a, b) => a.posicao - b.posicao).slice(0, 5)
+      .map((l) => ({ codigo: l.imovel_codigo, nota: l.nota, grupo: l.grupo, custo_mensal: l.custo_mensal })),
+    resumo,
+    aviso: "Valores calculados pelo Match LFG: são simulação, não aprovação de crédito.",
+  };
+  const r = await banco.pedirVisita({
+    sessao: sessao.id, codigo, nome: nomeLimpo, whatsapp: digitos, assunto: tipoDoPedido, ficha, resumo,
+    temperatura: temperaturaDoLead(sessao.respostas.rotina?.mudar), campanha: `Match LFG${sessao.origem ? ` – ${sessao.origem}` : ""}`,
+    teste: pedido.testeInterno,
+  });
+  // Cliente que já está com um corretor: ele fica sabendo do pedido.
+  if (r.situacao === "com_corretor" && r.corretor_id) {
+    await banco.avisarCorretor(r.corretor_id, r.lead_id, `${nomeLimpo} pediu ${tipoDoPedido === "simular" ? "simulação" : "visita"} pelo Match`, resumo)
+      .catch(() => undefined);
+  }
+  return { status: 200, corpo: { ok: true } };
 }
 
 async function evento(banco: Banco, pedido: Pedido): Promise<Resposta> {

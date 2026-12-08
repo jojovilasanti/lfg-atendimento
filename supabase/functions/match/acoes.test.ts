@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { Gesto, ImovelDoMatch } from "../_shared/match/motor.ts";
-import { type Banco, esquecerVitrine, LIMITE_POR_IP, type LinhaDoResultado, type Pedido, sha256, type Sessao, tratar } from "./acoes.ts";
+import {
+  type Banco, emReais, esquecerVitrine, LIMITE_POR_IP, type LinhaDoResultado, type Pedido, type PedidoDeVisita, resumoDaVisita, sha256, type Sessao, tratar,
+} from "./acoes.ts";
 
 const PESOS = { bolso: 30, localizacao: 20, formato: 20, tamanho: 15, gosto: 15 };
 const CONFIG_COMPLETA = {
@@ -85,8 +87,18 @@ class BancoDeTeste implements Banco {
     const antes = this.resultados.get(id) ?? [];
     this.resultados.set(id, linhas.map((l) => ({ ...l, clicou: antes.find((a) => a.imovel_codigo === l.imovel_codigo)?.clicou ?? false })));
   }
-  async codigosDoResultado(id: string) {
-    return (this.resultados.get(id) ?? []).map((l) => l.imovel_codigo);
+  async resultadoDaSessao(id: string) {
+    return structuredClone(this.resultados.get(id) ?? []);
+  }
+  visitas: PedidoDeVisita[] = [];
+  situacaoDoLead: { situacao: string; corretor_id: string | null } = { situacao: "oferecido", corretor_id: null };
+  avisos: { corretor: string; lead: string; titulo: string; texto: string }[] = [];
+  async pedirVisita(p: PedidoDeVisita) {
+    this.visitas.push(structuredClone(p));
+    return { lead_id: "lead-1", novo: this.visitas.length === 1, ...this.situacaoDoLead };
+  }
+  async avisarCorretor(corretor: string, lead: string, titulo: string, texto: string) {
+    this.avisos.push({ corretor, lead, titulo, texto });
   }
   async marcarClique(id: string, codigo: string) {
     for (const l of this.resultados.get(id) ?? []) if (l.imovel_codigo === codigo) l.clicou = true;
@@ -293,25 +305,97 @@ describe("resultado", () => {
 });
 
 describe("pedido de visita", () => {
-  it("confere aceite, nome, WhatsApp e imóvel; ainda não cria lead (etapa 7)", async () => {
-    const token = await sessaoPronta({ ...FINANCEIRO, familia: { pessoas: 2 } });
+  async function pronto(respostas: Record<string, unknown>, origem: string | null = "menu") {
+    const token = await sessaoPronta(respostas);
+    for (const sessao of banco.sessoes.values()) sessao.origem = origem;
     const r = await chamar("resultado", {}, { token });
     const codigo = ((r.corpo as { matches: { codigo: string }[] }).matches[0]).codigo;
-    const certo = { codigo, nome: "Cliente Teste", whatsapp: "(67) 99999-0000", aceite_lgpd: true };
+    return { token, codigo, certo: { codigo, nome: "Cliente Teste", whatsapp: "(67) 99999-0000", aceite_lgpd: true } };
+  }
+
+  it("confere aceite, nome, WhatsApp, assunto e imóvel antes de criar o lead", async () => {
+    const { token, certo } = await pronto({ ...FINANCEIRO, familia: { pessoas: 2 } });
     assert.equal((await chamar("visita", { ...certo, aceite_lgpd: false }, { token })).status, 400);
     assert.equal((await chamar("visita", { ...certo, nome: "A" }, { token })).status, 400);
     assert.equal((await chamar("visita", { ...certo, whatsapp: "123" }, { token })).status, 400);
     assert.equal((await chamar("visita", { ...certo, codigo: "T090" }, { token })).status, 400);
-    assert.equal((await chamar("visita", certo, { token })).status, 501);
+    assert.equal((await chamar("visita", { ...certo, assunto: "outro" }, { token })).status, 400);
+    assert.equal(banco.visitas.length, 0);
+    const r = await chamar("visita", certo, { token });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.corpo, { ok: true });
+    assert.equal(banco.visitas.length, 1);
+  });
+
+  it("manda ao banco o perfil, o resumo e a porta de entrada, com os valores do servidor", async () => {
+    const { token, codigo, certo } = await pronto({
+      ...FINANCEIRO, familia: { pessoas: 4 }, formato: { tipo: ["casa"], andares: ["terrea"], local: ["condominio"] }, rotina: { mudar: "ja" },
+    });
+    await chamar("visita", { ...certo, nome: "  Cliente \n  Teste " }, { token });
+    const [v] = banco.visitas;
+    assert.equal(v.nome, "Cliente Teste");
+    assert.equal(v.whatsapp, "67999990000");
+    assert.equal(v.codigo, codigo);
+    assert.equal(v.assunto, "visita");
+    assert.equal(v.temperatura, "quente");
+    assert.equal(v.campanha, "Match LFG – menu");
+    assert.equal(v.teste, false);
+    assert.match(v.resumo, /^Match: 4 pessoas, até R\$ \d+ mil, parcela até R\$ [\d.]+, quer casa térrea em condomínio, quer mudar já\. Escolheu o imóvel /);
+    assert.match(v.resumo, new RegExp(`${codigo} \\(casa no .+, nota \\d+\\)\\.$`));
+    const ficha = v.ficha as Record<string, any>;
+    assert.equal(ficha.respostas.renda_familiar, "De R$ 12 mil a R$ 18 mil");
+    assert.equal(ficha.respostas.pessoas, 4);
+    assert.equal(ficha.imovel_escolhido.codigo, codigo);
+    assert.ok(ficha.capacidade > 0 && ficha.parcela_max > 0);
+    assert.ok(ficha.resultado.length >= 1 && ficha.resultado.length <= 5);
+    assert.equal(ficha.porta_de_entrada, "menu");
+    // Nada de valor exato que a pessoa não informou: só as faixas.
+    assert.equal(JSON.stringify(ficha).includes("renda_faixa"), false);
+  });
+
+  it("com a chave do simulador o pedido vai marcado como teste", async () => {
+    const { token, certo } = await pronto({ ...FINANCEIRO, familia: { pessoas: 2 } });
+    await chamar("visita", certo, { token, testeInterno: true });
+    assert.equal(banco.visitas[0].teste, true);
+  });
+
+  it("simular com especialista vai com o assunto certo", async () => {
+    const { token, certo } = await pronto({ ...FINANCEIRO, familia: { pessoas: 2 } }, null);
+    await chamar("visita", { ...certo, assunto: "simular" }, { token });
+    assert.equal(banco.visitas[0].assunto, "simular");
+    assert.equal(banco.visitas[0].campanha, "Match LFG");
+    assert.match(banco.visitas[0].resumo, /Quer simular o financiamento do imóvel T\d+ /);
+  });
+
+  it("cliente que já está com corretor: avisa o corretor e não conta nada ao visitante", async () => {
+    banco.situacaoDoLead = { situacao: "com_corretor", corretor_id: "corretor-9" };
+    const { token, certo } = await pronto({ ...FINANCEIRO, familia: { pessoas: 2 } });
+    const r = await chamar("visita", certo, { token });
+    assert.deepEqual(r.corpo, { ok: true });
+    assert.equal(banco.avisos.length, 1);
+    assert.equal(banco.avisos[0].corretor, "corretor-9");
+    assert.match(banco.avisos[0].titulo, /pediu visita pelo Match/);
   });
 
   it("protege contra envio repetido", async () => {
-    const token = await sessaoPronta({ ...FINANCEIRO, familia: { pessoas: 2 } });
-    const r = await chamar("resultado", {}, { token });
-    const codigo = ((r.corpo as { matches: { codigo: string }[] }).matches[0]).codigo;
-    const certo = { codigo, nome: "Cliente Teste", whatsapp: "67999990000", aceite_lgpd: true };
-    for (let n = 0; n < 3; n += 1) assert.equal((await chamar("visita", certo, { token })).status, 501);
+    const { token, certo } = await pronto({ ...FINANCEIRO, familia: { pessoas: 2 } });
+    for (let n = 0; n < 3; n += 1) assert.equal((await chamar("visita", certo, { token })).status, 200);
     assert.equal((await chamar("visita", certo, { token })).status, 429);
+    assert.equal(banco.visitas.length, 3);
+  });
+});
+
+describe("textos do pedido de visita", () => {
+  it("escreve valores em reais como na tela", () => {
+    assert.equal(emReais(500_000), "R$ 500 mil");
+    assert.equal(emReais(1_250_000), "R$ 1,2 milhão");
+    assert.equal(emReais(2_000_000), "R$ 2 milhões");
+    assert.equal(emReais(4_600), "R$ 4.600");
+  });
+  it("monta o resumo da compra à vista sem parcela", () => {
+    const resumo = resumoDaVisita({ objetivo: "investir", pagamento: "a_vista" }, { capacidade_tela: 300_000, parcela_max: null },
+      { codigo: "T001", tipo: "APARTAMENTO", bairro: "Centro", nota: 80 }, "visita");
+    assert.equal(resumo, "Match: até R$ 300 mil, compra à vista. Escolheu o imóvel T001 (apartamento no Centro, nota 80).");
   });
 });
 

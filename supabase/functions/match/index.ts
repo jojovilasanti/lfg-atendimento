@@ -12,7 +12,8 @@
 import { chaveInternaValida } from "../_shared/acesso.ts";
 import { banco, exigir } from "../_shared/banco.ts";
 import type { ImovelDoMatch } from "../_shared/match/motor.ts";
-import { type Banco, type Empresa, type Equivalente, type LinhaDoResultado, type Sessao, tratar } from "./acoes.ts";
+import { notificar } from "../_shared/notificacoes.ts";
+import { type Banco, type Empresa, type Equivalente, ErroMatch, type LinhaDoResultado, type Sessao, tratar, type VisitaPedida } from "./acoes.ts";
 
 const ORIGENS = ["https://lfg.jojodigitals.com", "https://www.lfgimoveis.com.br", "https://lfgimoveis.com.br", "http://localhost:5173"];
 const LIMITE_DO_CORPO = 20_000;
@@ -67,7 +68,7 @@ const bancoDoMatch: Banco = {
   },
   async sessaoPorToken(tokenHash) {
     return exigir(
-      await banco.from("match_sessoes").select("id, perfil, respostas, preferencias, pesos, expira_em, lead_id").eq("token_hash", tokenHash).maybeSingle(),
+      await banco.from("match_sessoes").select("id, perfil, respostas, preferencias, pesos, expira_em, lead_id, origem").eq("token_hash", tokenHash).maybeSingle(),
       "ler sessão do match",
     ) as Sessao | null;
   },
@@ -100,10 +101,28 @@ const bancoDoMatch: Banco = {
     if (linhas.length) apagar = apagar.not("imovel_codigo", "in", `(${linhas.map((l) => l.imovel_codigo).join(",")})`);
     exigir(await apagar, "limpar resultado antigo");
   },
-  async codigosDoResultado(sessaoId) {
-    const linhas = exigir(await banco.from("match_resultados").select("imovel_codigo").eq("sessao_id", sessaoId), "ler resultado") as
-      { imovel_codigo: string }[];
-    return linhas.map((l) => l.imovel_codigo);
+  async resultadoDaSessao(sessaoId) {
+    return exigir(
+      await banco.from("match_resultados")
+        .select("imovel_codigo, nota, notas_bloco, motivos, custo_mensal, dinheiro_na_mao, posicao, grupo").eq("sessao_id", sessaoId),
+      "ler resultado",
+    ) as LinhaDoResultado[];
+  },
+  async pedirVisita(p) {
+    const { data, error } = await banco.rpc("match_pedir_visita", {
+      p_sessao: p.sessao, p_codigo: p.codigo, p_nome: p.nome, p_whatsapp: p.whatsapp, p_assunto: p.assunto,
+      p_ficha: p.ficha, p_resumo: p.resumo, p_temperatura: p.temperatura, p_campanha: p.campanha, p_teste: p.teste,
+    });
+    if (error) {
+      // As mensagens do banco que podem ir ao visitante; o resto vira erro 500.
+      if (error.message.startsWith("Recebemos seu pedido")) throw new ErroMatch(429, error.message);
+      if (error.message.startsWith("Informe")) throw new ErroMatch(400, `${error.message}.`);
+      throw new Error(`pedir visita: ${error.message}`);
+    }
+    return data as VisitaPedida;
+  },
+  async avisarCorretor(corretorId, leadId, titulo, texto) {
+    await notificar([corretorId], { titulo, texto: texto.slice(0, 180), url: `/#leads/${leadId}`, tag: `lead-${leadId}` });
   },
   async marcarClique(sessaoId, codigo) {
     exigir(await banco.from("match_resultados").update({ clicou: true }).eq("sessao_id", sessaoId).eq("imovel_codigo", codigo), "marcar clique");

@@ -546,3 +546,15 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
   - Desktop: desempenho 100, acessibilidade 100, boas práticas 100, SEO 92 (LCP 0,6 s, CLS 0,032).
   - O SEO 92 é só o `robots.txt`, que o servidor local responde com a página. Em produção ele vem do Caddy.
   - Para chegar a 100 em acessibilidade: o texto que aparece com a rolagem começa mais visível, os passos inativos do celular passaram de 35% para 60% de opacidade e a bolinha de cor da lista de custos foi para dentro do `dt`.
+
+## Decisões tomadas na Etapa 7 (08/12/2026)
+
+- **A mesma porta do formulário do site:** a função do banco `match_pedir_visita` (só a chave de serviço chama) segue o `pedir_informacoes_site`. Ela acha o lead pelo número, com e sem o 9, ou cria um com origem `match`, interesse compra, o imóvel escolhido, `ficha.match` e o resumo. Depois chama `oferecer_lead`: primeiro o captador, depois o rodízio com 2 corretores, depois o bolsão. Fora do horário, o lead espera o próximo turno, como os outros. Tudo isso foi testado no banco, com os prazos vencidos à mão, e desfeito no fim.
+- **Lead que já existe:** a ficha ganha o bloco `match`. O resumo só entra se estiver vazio, e a mensagem do sistema avisa que o WhatsApp foi digitado no Match, sem confirmação. Um lead excluído não volta para o rodízio. Se o cliente já está com um corretor, esse corretor recebe uma notificação no painel.
+- **O que o visitante recebe:** só `{ ok: true }`, sem corretor e sem lead.
+- **Limites:** 3 pedidos por hora por sessão (na função), 3 por dia por lead e 60 por hora no total (no banco).
+- **"Simular com especialista"** usa a mesma porta, com o assunto `simular`. A mensagem e o resumo dizem que o cliente quer simular o financiamento.
+- **Ficha e resumo:** as respostas vão em faixas, como a pessoa viu na prova. Junto vão a capacidade e a parcela máxima calculadas no servidor, o que a pessoa curtiu no swipe, o imóvel escolhido com nota, custo por mês e motivos, e os 5 primeiros do resultado. A Thais lê tudo isso como dado da ficha.
+- **Tela do lead:** o bloco "Perfil do Match" (`painel/src/paginas/PerfilDoMatch.jsx`) fica na aba Ficha. Quem vê é quem já pode ver o lead.
+- **Teste:** com a chave do simulador, o lead nasce como `sim-match-<número>` e não entra na distribuição. Nenhum teste chega a um corretor.
+- **Ficou de fora:** a Thais abrir a conversa sozinha. Para escrever primeiro a quem nunca falou com o número oficial, a Meta exige um modelo de mensagem aprovado, e o texto do modelo depende do gestor. Até lá, quem chama o cliente é o corretor que recebe o lead. Quando o cliente responder, a Thais já encontra o perfil na ficha.

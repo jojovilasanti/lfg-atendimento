@@ -5,6 +5,7 @@ import {
 } from "../comum.jsx";
 import { Janela, NOME_DA_ETAPA, nomeDaOrigem } from "../crm.jsx";
 import { EditarCliente, ImoveisCompativeis, Negociacao } from "./Negociacao.jsx";
+import PerfilDoMatch from "./PerfilDoMatch.jsx";
 import { useSessao } from "../sessao.jsx";
 import { chamarPainel, exigir, mensagemDeErro, supabase } from "../supabase.js";
 import { reduzirFoto } from "../imoveis.js";
@@ -80,7 +81,7 @@ function useListaDeLeads() {
   const origens = [
     ...(dados?.campanhas ?? []).map((c) => [`c:${c.id}`, c.origem]),
     ...[...new Set(base.filter((l) => l.origem === "site" && l.campanha).map((l) => l.campanha))].map((c) => [`s:${c}`, c]),
-    ...[...new Set(base.filter((l) => !l.campanha_ia_id && !(l.origem === "site" && l.campanha)).map((l) => l.origem ?? ""))].map((o) => [`o:${o}`, o ? nomeDaOrigem(o) : "Sem origem"]),
+    ...[...new Set(base.filter((l) => !l.campanha_ia_id && !(l.origem === "site" && l.campanha)).map((l) => l.origem ?? ""))].map((o) => [`o:${o}`, o === "match" ? "Match LFG" : o ? nomeDaOrigem(o) : "Sem origem"]),
   ];
   const visiveis = base.filter(regra).filter((l) => origem === "todas" || chaveDaOrigem(l) === origem).filter((l) => !termo || `${l.nome ?? ""} ${l.whatsapp} ${l.ficha?.regiao ?? ""}`.toLowerCase().includes(termo));
   const testes = (dados?.leads ?? []).filter(ehTeste).length;
@@ -677,7 +678,7 @@ function Lead({ id, voltar }) {
     ["Anúncio que viu", f.anuncio?.texto ? `${f.anuncio.texto.slice(0, 220)}${f.anuncio.texto.length > 220 ? "…" : ""}` : null],
     ["E-mail", lead.email],
     ...Object.entries(f.respostas_campanha ?? {}).map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " "), typeof v === "string" ? v : JSON.stringify(v)]),
-    ["Origem", (lead.campanha_ia_id || lead.origem === "site") && lead.campanha ? lead.campanha : lead.campanha && !/^api\.whatsapp\.com$/i.test(lead.campanha) ? `Anúncio: ${lead.campanha}` : lead.origem === "anuncio" ? "Anúncio no Facebook/Instagram" : nomeDaOrigem(lead.origem)],
+    ["Origem", (lead.campanha_ia_id || lead.origem === "site" || lead.origem === "match") && lead.campanha ? lead.campanha : lead.origem === "match" ? "Match LFG" : lead.campanha && !/^api\.whatsapp\.com$/i.test(lead.campanha) ? `Anúncio: ${lead.campanha}` : lead.origem === "anuncio" ? "Anúncio no Facebook/Instagram" : nomeDaOrigem(lead.origem)],
   ].filter(([, v]) => v != null && v !== "");
 
   return (
@@ -886,6 +887,7 @@ function Lead({ id, voltar }) {
           {parte === "ficha" && (editando ? <EditarCliente lead={lead} aoFechar={() => setEditando(false)} /> : <>
           {podeResponder && <button type="button" className="botao secundario pequeno" style={{ alignSelf: "flex-start" }} onClick={() => setEditando(true)}>Editar ficha</button>}
           {lead.resumo && <div className="resumo"><span className="rotulo">Resumo para o corretor</span>{lead.resumo}</div>}
+          <PerfilDoMatch match={f.match} />
           {linhas.length ? (
             <dl className="pares">{linhas.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>
           ) : <p className="mudo pequeno" style={{ margin: 0 }}>A IA ainda não descobriu o que o cliente procura.</p>}

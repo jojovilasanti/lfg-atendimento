@@ -1,6 +1,6 @@
 // Pedido de visita: resumo do imóvel, nome, WhatsApp, aceite da LGPD e tela de
-// confirmação (docs/match-design/Contato.dc.html). O lead é criado no servidor
-// (etapa 7); até lá a função confere tudo e responde que ainda não está ligado.
+// confirmação (docs/match-design/Contato.dc.html). O servidor cria o lead pela
+// mesma porta do formulário do site (captador, rodízio, bolsão) e só responde "ok".
 import { useState } from "react";
 import { chamar } from "../api.js";
 import { AvisoDeErro, BotaoVoltar, emMil, Foto, Link, nomeDoImovel, Rodape, useTitulo } from "../comum.jsx";
