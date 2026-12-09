@@ -1,13 +1,15 @@
-// Página de entrada no desktop (docs/match-design/Desktop.dc.html): topo com o
-// leque de fotos, vitrine "À venda na LFG agora", exemplos por perfil, "Do
-// primeiro clique à visita" com o celular fixo, o custo real e o convite final.
+// Página de entrada no computador, com a cara do site: topo marinho com a ficha
+// de um imóvel, vitrine, exemplos por perfil, os quatro passos, o custo real e
+// o convite final.
 // Fotos, notas e custos vêm da vitrine do servidor (estoque da LFG de hoje); o
 // navegador só escolhe o que mostrar.
 import { EXEMPLOS, FAIXAS_ENTRADA, FAIXAS_PERMUTA, FAIXAS_RENDA, FORMATOS, OBJETIVOS, PAGAMENTOS, PERGUNTAS, TIPOS_DE_TROCA, TROCA_ESPACO, TROCA_LAZER } from "@match-prova";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { registrar } from "../api.js";
-import { AvisoDeErro, emMil, ENDERECO_DO_SITE, Foto, fotosDoLeque, Link, linkDoImovelNoSite, nomeDoImovel, reais } from "../comum.jsx";
+import { AnelDaNota, AvisoDeErro, emMil, ENDERECO_DO_SITE, FichaDoMatch, Foto, IconeCerto, imoveisDosExemplos, imovelEmDestaque, Link, linkDoImovelNoSite, Marca, nomeDoImovel, reais } from "../comum.jsx";
 import { caminho } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 
 const PERFIS = ["primeiro", "familia", "troca", "investir"];
 const PERFIL_INICIAL = "familia";
@@ -49,48 +51,25 @@ function linhasDoExemplo(perfil) {
   return linhas.slice(0, 6);
 }
 
-// Imóveis dos exemplos, de "A família cresceu" primeiro, para o topo e para
-// "O custo real".
-function imoveisDosExemplos(vitrine) {
-  const ordem = [PERFIL_INICIAL, ...PERFIS.filter((p) => p !== PERFIL_INICIAL)];
-  return ordem.flatMap((p) => (vitrine?.exemplos?.[p]?.imoveis ?? []).map((i) => ({ ...i, perfil: p })));
-}
-
-function Anel({ nota, tamanho = 62, trilho = "#e3ebf0", animado = false }) {
-  return (
-    <span className="m-d-anel" style={{ width: tamanho, height: tamanho }} role="img" aria-label={`Nota ${nota} de 100`}>
-      <svg width={tamanho} height={tamanho} viewBox="0 0 56 56" aria-hidden="true">
-        <circle cx="28" cy="28" r="23" fill="none" stroke={trilho} strokeWidth="5" />
-        <circle
-          className={animado ? "m-d-anima-anel" : undefined} cx="28" cy="28" r="23" fill="none" stroke="#94bf0b" strokeWidth="5" strokeLinecap="round"
-          strokeDasharray={`${(nota * 1.45).toFixed(1)} 145`} transform="rotate(-90 28 28)"
-        />
-      </svg>
-      <span className={animado ? "m-d-anel__nota m-d-conta" : "m-d-anel__nota"} style={animado ? { "--n": nota } : undefined} aria-hidden="true">
-        {animado ? null : nota}
-      </span>
-    </span>
-  );
-}
-
 function Topo({ vitrine, iniciar, comecando, erro, expirou, emAndamento, destaque }) {
-  const leque = fotosDoLeque(vitrine);
   return (
-    <section className="m-d-topo">
+    <section className="m-d-topo m-noite">
+      <Enfeite nome="Neve" />
+      <Vila />
       <nav aria-label="Principal" className="m-d-nav">
-        <img src="/logo-lfg-branca.png" alt="LFG Imóveis" width="112" height="45" className="m-d-logo" />
+        <Marca largura={120} />
         <div className="m-d-nav__links">
           <a href="#imoveis">Imóveis</a>
           <a href="#exemplos">Exemplos</a>
           <a href="#como">Como funciona</a>
           <a href="#custo">O custo real</a>
           <a href={vitrine?.empresa?.endereco_site ?? ENDERECO_DO_SITE}>Voltar ao site</a>
-          <button type="button" className="m-d-nav__comecar" onClick={() => iniciar()} disabled={Boolean(comecando)}>Começar</button>
         </div>
+        <Enfeite nome="Luzes" />
       </nav>
       <div className="m-d-heroi">
         <div className="m-d-heroi__texto">
-          <h1 className="m-d-heroi__titulo">Descubra o Imóvel Ideal para a sua vida!</h1>
+          <h1 className="m-d-heroi__titulo">Descubra o imóvel ideal para a sua vida</h1>
           <p className="m-d-heroi__apoio">Responda dez perguntas, curta alguns imóveis e veja os da LFG que cabem no seu bolso, com o custo real por mês.</p>
           {expirou && <p className="m-aviso-claro">Sua sessão terminou. Comece de novo: leva uns 4 minutos.</p>}
           <AvisoDeErro erro={erro} escuro />
@@ -105,23 +84,10 @@ function Topo({ vitrine, iniciar, comecando, erro, expirou, emAndamento, destaqu
             )}
           </div>
           <p className="m-d-heroi__nota">
-            Sem cadastro. Leva uns 4 minutos.{vitrine?.total ? ` ${vitrine.total} imóveis da LFG à venda agora.` : ""}
+            Sem cadastro. Leva uns 4 minutos.{vitrine?.total ? ` ${vitrine.total} imóveis da LFG à venda.` : ""}
           </p>
         </div>
-        <div className="m-d-heroi__fotos" aria-hidden="true">
-          <span className="m-d-leque m-d-leque--esquerda"><Foto src={leque[1]?.foto} largura={250} altura={330} /></span>
-          <span className="m-d-leque m-d-leque--direita"><Foto src={leque[2]?.foto} largura={250} altura={330} /></span>
-          <span className="m-d-leque m-d-leque--meio"><Foto src={destaque?.foto ?? leque[0]?.foto} largura={290} altura={390} prioridade /></span>
-          {destaque && (
-            <span className="m-d-heroi__cartao">
-              <Anel nota={destaque.nota} animado />
-              <span className="m-d-heroi__cartao-texto">
-                <b>{nomeDoImovel(destaque)}</b>
-                <span>{destaque.custo ? `${reais(destaque.custo.custo_mensal)} por mês para morar` : `${destaque.bairro}, ${emMil(destaque.preco)}`}</span>
-              </span>
-            </span>
-          )}
-        </div>
+        <FichaDoMatch imovel={destaque} />
       </div>
     </section>
   );
@@ -130,8 +96,8 @@ function Topo({ vitrine, iniciar, comecando, erro, expirou, emAndamento, destaqu
 function Vitrine({ vitrine, iniciar }) {
   const faixa = vitrine?.faixa ?? [];
   return (
-    <section id="imoveis" className="m-d-secao m-d-vitrine">
-      <div className="m-d-largura m-d-cabeca m-d-cabeca--linha m-d-revela">
+    <section id="imoveis" className="m-d-secao m-d-largura">
+      <div className="m-d-cabeca m-d-cabeca--linha">
         <div>
           <h2 className="m-d-titulo">À venda na LFG agora</h2>
           <p className="m-d-apoio">A prova mostra quais destes cabem no seu bolso.</p>
@@ -139,8 +105,7 @@ function Vitrine({ vitrine, iniciar }) {
         <button type="button" className="m-d-link" onClick={() => iniciar()}>Descobrir os meus</button>
       </div>
       <div className="m-d-faixa">
-        <div className="m-d-faixa__trilho">
-          {(faixa.length ? faixa : Array.from({ length: 5 }, () => null)).map((i, n) =>
+          {(faixa.length ? faixa.slice(0, 8) : Array.from({ length: 4 }, () => null)).map((i, n) =>
             i ? (
               <a key={i.codigo} href={linkDoImovelNoSite(vitrine?.empresa, i.codigo)} className="m-d-cartao" target="_blank" rel="noopener">
                 <Foto src={i.foto} alt={`${nomeDoImovel(i)} no ${i.bairro ?? "Campo Grande"}`} largura={320} altura={220} />
@@ -154,7 +119,6 @@ function Vitrine({ vitrine, iniciar }) {
               <span key={n} className="m-d-cartao m-d-cartao--vazio" aria-hidden="true" />
             ),
           )}
-        </div>
       </div>
     </section>
   );
@@ -174,72 +138,57 @@ function Exemplos({ vitrine, iniciar, comecando }) {
 
   return (
     <section id="exemplos" className="m-d-secao m-d-largura">
-      <div className="m-d-cabeca m-d-revela">
+      <div className="m-d-cabeca">
         <h2 className="m-d-titulo">Veja um exemplo antes de começar</h2>
         <p className="m-d-apoio">Escolha um perfil e veja como a prova vira uma recomendação.</p>
       </div>
-      <div className="m-d-exemplos">
-        <div className="m-d-painel m-d-exemplos__respostas">
-          <div role="group" aria-label="Perfis de exemplo" className="m-d-perfis">
-            <span>Exemplo</span>
-            {PERFIS.map((p) => (
-              <button key={p} type="button" aria-pressed={p === perfil} className="m-d-perfil" onClick={() => trocar(p)}>
-                {vitrine?.exemplos?.[p]?.rotulo ?? p}
-              </button>
-            ))}
-          </div>
+      <div role="group" aria-label="Perfis de exemplo" className="m-d-perfis">
+        {PERFIS.map((p) => (
+          <button key={p} type="button" aria-pressed={p === perfil} className="m-d-perfil" onClick={() => trocar(p)}>
+            {vitrine?.exemplos?.[p]?.rotulo ?? p}
+          </button>
+        ))}
+      </div>
+      <div className="m-d-painel">
+        <div className="m-d-exemplos__respostas">
           <ol className="m-d-respostas">
-            {linhas.map(([pergunta, resposta], n) => (
+            {linhas.map(([pergunta, resposta]) => (
               <li key={pergunta}>
-                <span className="m-d-respostas__n">{n + 1}</span>
                 <span className="m-d-respostas__pergunta">{pergunta}</span>
                 <span className="m-d-respostas__resposta">{resposta}</span>
               </li>
             ))}
           </ol>
           <p className="m-d-exemplos__mais">E mais: tipo de imóvel, bairros e tempo até o trabalho, para a nota sair certa.</p>
-          <button type="button" className="m-d-botao m-d-botao--branco" onClick={() => iniciar(perfil)} disabled={Boolean(comecando)}>
+          <button type="button" className="m-d-botao m-d-botao--escuro" onClick={() => iniciar(perfil)} disabled={Boolean(comecando)}>
             {comecando === perfil ? "Abrindo…" : "Fazer a prova com este perfil"}
           </button>
         </div>
 
-        <div className="m-d-painel m-d-recomendacao" aria-live="polite">
-          <div className="m-d-recomendacao__topo">
-            <span>Resultado de “{exemplo?.rotulo ?? "…"}”</span>
-            <span>{exemplo?.capacidade ? `Pode buscar até ${emMil(exemplo.capacidade)}` : "Imóveis de Campo Grande"}</span>
-          </div>
+        <div className="m-d-recomendacao" aria-live="polite">
           {imovel ? (
             <>
               <div className="m-d-recomendacao__foto">
-                <Foto key={imovel.codigo} src={imovel.foto} alt={`${nomeDoImovel(imovel)} no ${imovel.bairro ?? "Campo Grande"}`} largura={600} altura={300} />
-                <span className="m-d-selo"><span className="m-d-selo__ponto" />Melhor para você</span>
-                <span className="m-d-recomendacao__nota">
-                  <Anel nota={imovel.nota} tamanho={60} trilho="#0f4f74" />
-                  <span><b>{imovel.rotulo ?? "Encaixe"}</b><span>com o seu perfil</span></span>
-                </span>
+                <Foto key={imovel.codigo} src={imovel.foto} alt={`${nomeDoImovel(imovel)} no ${imovel.bairro ?? "Campo Grande"}`} largura={600} altura={272} />
               </div>
               <div className="m-d-recomendacao__corpo">
-                <span className="m-d-recomendacao__local">{imovel.bairro}</span>
-                <span className="m-d-recomendacao__titulo">{nomeDoImovel(imovel)}</span>
-                <span className="m-d-recomendacao__detalhe">{detalheDoImovel(imovel)}</span>
+                <div className="m-d-recomendacao__linha">
+                  <div>
+                    <span className="m-d-recomendacao__titulo">{nomeDoImovel(imovel)}</span>
+                    <span className="m-d-recomendacao__detalhe">{[imovel.bairro, detalheDoImovel(imovel)].filter(Boolean).join(", ")}</span>
+                  </div>
+                  <AnelDaNota nota={imovel.nota} fundo={false} />
+                </div>
+                <div className="m-d-recomendacao__valores">
+                  {imovel.custo && <span><span>Custo por mês</span><b>{reais(imovel.custo.custo_mensal)}</b></span>}
+                  <span><span>Preço</span><b>{emMil(imovel.preco)}</b></span>
+                  {exemplo?.capacidade > 0 && <span><span>Pode buscar até</span><b>{emMil(exemplo.capacidade)}</b></span>}
+                </div>
+                {imovel.motivo && <p className="m-d-recomendacao__motivo"><IconeCerto />{imovel.motivo}</p>}
+                <a href={linkDoImovelNoSite(vitrine?.empresa, imovel.codigo)} className="m-d-recomendacao__link" target="_blank" rel="noopener">
+                  Ver este imóvel no site
+                </a>
               </div>
-              <div className="m-d-recomendacao__valores">
-                {imovel.custo && (
-                  <span><span>Custo por mês</span><b className="m-d-numero-grande">{reais(imovel.custo.custo_mensal)}</b></span>
-                )}
-                <span><span>Preço</span><b className="m-d-numero-medio">{emMil(imovel.preco)}</b></span>
-              </div>
-              {imovel.motivo && (
-                <p className="m-d-recomendacao__motivo">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b9e03a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M5 12.5l4.5 4.5L19 7.5" />
-                  </svg>
-                  {imovel.motivo}
-                </p>
-              )}
-              <a href={linkDoImovelNoSite(vitrine?.empresa, imovel.codigo)} className="m-d-recomendacao__link" target="_blank" rel="noopener">
-                Ver este imóvel no site
-              </a>
             </>
           ) : (
             <p className="m-d-recomendacao__vazio">{vitrine ? "Nenhum imóvel do estoque encaixa neste exemplo agora." : "Carregando o exemplo…"}</p>
@@ -267,6 +216,7 @@ function TelaDoCelular({ passo, vitrine, destaque }) {
       <span className="m-d-cel__barra" aria-hidden="true">{Array.from({ length: 10 }, (_, n) => <span key={n} className={n < 2 ? "feita" : n === 2 ? "atual" : ""} />)}</span>
       <span className="m-d-cel__pergunta">{pergunta?.titulo}</span>
       {FAIXAS_ENTRADA.slice(0, 4).map((f, n) => <span key={f.id} className={`m-d-cel__opcao${n === 2 ? " escolhida" : ""}`}>{f.rotulo}</span>)}
+      <Vila className="m-vila--clara" />
       <span className="m-d-cel__botao">Continuar</span>
     </div>,
     <div key="curtir" className="m-d-cel m-d-cel--curtir">
@@ -307,44 +257,27 @@ function TelaDoCelular({ passo, vitrine, destaque }) {
 
 function ComoFunciona({ vitrine, destaque }) {
   const [passo, setPasso] = useState(0);
-  const itens = useRef([]);
-  // Passo ativo: o que cruza a faixa do meio da tela (sem escutar o scroll).
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return undefined;
-    const observador = new IntersectionObserver(
-      (entradas) => entradas.forEach((e) => e.isIntersecting && setPasso(itens.current.indexOf(e.target))),
-      { rootMargin: "-45% 0px -45% 0px" },
-    );
-    itens.current.forEach((el) => el && observador.observe(el));
-    return () => observador.disconnect();
-  }, []);
-
   return (
-    <section id="como" className="m-d-secao m-d-largura m-d-como">
-      <div className="m-d-cabeca m-d-revela">
+    <section id="como" className="m-d-secao m-d-largura">
+      <div className="m-d-cabeca">
         <h2 className="m-d-titulo">Do primeiro clique à visita</h2>
-        <p className="m-d-apoio">Role a página e veja o que acontece em cada passo.</p>
+        <p className="m-d-apoio">Escolha um passo e veja a tela dele.</p>
       </div>
       <div className="m-d-como__grade">
-        <div className="m-d-como__lado">
-          <div className="m-d-como__preso">
-            <div className="m-d-celular">
-              <div className="m-d-celular__tela">
-                <TelaDoCelular passo={passo} vitrine={vitrine} destaque={destaque} />
-              </div>
-              <img src="/match/celular-lfg.png" alt="" width="330" height="662" loading="lazy" decoding="async" className="m-d-celular__moldura" />
-            </div>
-            <div className="m-d-pontos" aria-hidden="true">
-              {PASSOS.map((p, n) => <span key={p.titulo} className={n === passo ? "ativo" : ""} />)}
-            </div>
+        <div className="m-d-celular" aria-hidden="true">
+          <div className="m-d-celular__tela">
+            <TelaDoCelular passo={passo} vitrine={vitrine} destaque={destaque} />
           </div>
+          <img src="/match/celular-lfg.png" alt="" width="330" height="662" loading="lazy" decoding="async" className="m-d-celular__moldura" />
         </div>
         <ol className="m-d-passos">
           {PASSOS.map((p, n) => (
-            <li key={p.titulo} ref={(el) => (itens.current[n] = el)} className={n === passo ? "ativo" : ""}>
-              <span className={`m-d-passos__numero${n === 3 ? " verde" : ""}`}>{n + 1}</span>
-              <h3>{p.titulo}</h3>
-              <p>{p.texto}</p>
+            <li key={p.titulo}>
+              <button type="button" className={`m-d-passo${n === passo ? " ativo" : ""}`} aria-pressed={n === passo} onClick={() => setPasso(n)}>
+                <span className="m-d-passo__numero">{n + 1}</span>
+                <b>{p.titulo}</b>
+                <span className="m-d-passo__texto">{p.texto}</span>
+              </button>
             </li>
           ))}
         </ol>
@@ -357,27 +290,27 @@ function CustoReal({ vitrine, exemplo }) {
   const c = exemplo?.custo;
   const partes = c
     ? [
-      { nome: c.parcela > 0 ? "1ª parcela do financiamento" : "Parcela (compra à vista)", valor: c.parcela, cor: "#7cc4ea" },
-      { nome: "Condomínio", valor: c.condominio, cor: "#2f86b6" },
+      { nome: c.parcela > 0 ? "1ª parcela do financiamento" : "Parcela (compra à vista)", valor: c.parcela, cor: "#003654" },
+      { nome: "Condomínio", valor: c.condominio, cor: "#7fa3b8" },
       { nome: "IPTU", valor: c.iptu_mensal, cor: "#94bf0b" },
     ]
     : [];
   const total = partes.reduce((t, p) => t + (p.valor ?? 0), 0);
   const conhecidas = partes.filter((p) => p.valor > 0);
   return (
-    <section id="custo" className="m-d-custo m-d-abaixo">
+    <section id="custo" className="m-d-secao">
       <div className="m-d-largura m-d-custo__grade">
-        <div className="m-d-custo__texto m-d-revela">
-          <h2 className="m-d-titulo m-d-titulo--grande">O preço é só o começo. A gente mostra quanto custa morar.</h2>
-          <p className="m-d-apoio m-d-apoio--claro">Cada imóvel vem com a parcela do financiamento, o condomínio e o IPTU somados num valor por mês. E com quanto você precisa ter na mão na hora da compra.</p>
+        <div className="m-d-custo__texto">
+          <h2 className="m-d-titulo">O preço é só o começo: veja quanto custa morar</h2>
+          <p className="m-d-apoio">Cada imóvel vem com a parcela do financiamento, o condomínio e o IPTU somados num valor por mês. E com quanto você precisa ter na mão na hora da compra.</p>
         </div>
         <div className="m-d-custo__lado">
-          <div className="m-d-custo__cartao m-d-revela">
+          <div className="m-d-custo__cartao">
             <div className="m-d-custo__total">
               <span>Para morar, por mês</span>
               <b>{c ? reais(c.custo_mensal) : "…"}</b>
             </div>
-            <div role="img" aria-label={partes.map((p) => `${p.nome} ${p.valor === null ? "não informado" : reais(p.valor)}`).join(", ")} className="m-d-custo__barra m-d-enche">
+            <div role="img" aria-label={partes.map((p) => `${p.nome} ${p.valor === null ? "não informado" : reais(p.valor)}`).join(", ")} className="m-d-custo__barra">
               {conhecidas.map((p) => <span key={p.nome} style={{ flexGrow: p.valor / (total || 1), background: p.cor }} />)}
             </div>
             <dl className="m-d-custo__lista">
@@ -403,9 +336,7 @@ function CustoReal({ vitrine, exemplo }) {
 export default function EntradaDesktop(props) {
   const { vitrine, iniciar, comecando } = props;
   const imoveis = imoveisDosExemplos(vitrine);
-  // No topo, um imóvel financiado (o custo por mês inclui a parcela),
-  // começando por "A família cresceu", como no canvas.
-  const destaque = imoveis.find((i) => i.custo && i.custo.parcela > 0) ?? imoveis[0] ?? null;
+  const destaque = imovelEmDestaque(vitrine);
   const exemploDeCusto = imoveis.find((i) => i.custo && i.custo.parcela > 0 && i.custo.condominio > 0 && i.custo.iptu_mensal > 0)
     ?? imoveis.find((i) => i.custo && i.custo.parcela > 0 && (i.custo.condominio > 0 || i.custo.iptu_mensal > 0))
     ?? imoveis.find((i) => i.custo)
@@ -418,16 +349,15 @@ export default function EntradaDesktop(props) {
       <Exemplos vitrine={vitrine} iniciar={iniciar} comecando={comecando} />
       <ComoFunciona vitrine={vitrine} destaque={destaque} />
       <CustoReal vitrine={vitrine} exemplo={exemploDeCusto} />
-      <section className="m-d-largura m-d-convite m-d-abaixo">
-        <div className="m-d-convite__faixa m-d-revela">
-          <div>
-            <h2>Bora achar o seu?</h2>
-            <p>Quatro minutos, sem cadastro. No fim, você escolhe se quer visitar.</p>
-          </div>
-          <button type="button" className="m-d-botao m-d-botao--escuro" onClick={() => iniciar()} disabled={Boolean(comecando)}>
-            {comecando === "livre" ? "Abrindo…" : "Começar agora"}
-          </button>
+      <div className="m-d-fim">
+      <section className="m-d-largura m-d-convite">
+        <div>
+          <h2 className="m-d-titulo">Bora achar o seu?</h2>
+          <p className="m-d-apoio">Quatro minutos, sem cadastro. No fim, você escolhe se quer visitar.</p>
         </div>
+        <button type="button" className="m-d-botao" onClick={() => iniciar()} disabled={Boolean(comecando)}>
+          {comecando === "livre" ? "Abrindo…" : "Começar agora"}
+        </button>
       </section>
       <footer className="m-d-rodape">
         <div className="m-d-largura">
@@ -438,6 +368,7 @@ export default function EntradaDesktop(props) {
           </span>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

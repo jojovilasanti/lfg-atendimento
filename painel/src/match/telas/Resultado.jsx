@@ -4,27 +4,28 @@
 import { useEffect, useState } from "react";
 import { registrar } from "../api.js";
 import {
-  AnelDaNota, AvisoDeErro, Carregando, emMil, Foto, IconeAtencao, IconeCerto, Link, linkDoImovelNoSite, nomeDoImovel, reais, resumoDoImovel, Rodape, useTitulo,
+  AnelDaNota, AvisoDeErro, Carregando, emMil, Foto, FotoInteira, IconeAtencao, IconeCerto, Link, linkDoImovelNoSite, Marca, nomeDoImovel, reais, resumoDoImovel, Rodape, useTitulo,
 } from "../comum.jsx";
-import { lerEstado, useEstado } from "../estado.js";
+import { lerEstado, mudarEstado, useEstado } from "../estado.js";
 import { carregarResultado, tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
+import Celebracao from "./Celebracao.jsx";
 
 function CartaoDoMatch({ imovel, posicao, melhor }) {
   const destino = caminho("imovel", imovel.codigo);
   return (
-    <Link para={destino} className="m-match" onClick={() => registrar("imovel_aberto", { codigo: imovel.codigo, posicao, nota: imovel.nota }, lerEstado().token)}>
-      <div className={`m-match__foto${melhor ? " m-match__foto--alta" : ""}`}>
-        <Foto src={imovel.foto} alt={`${nomeDoImovel(imovel)} no ${imovel.bairro ?? ""}`} largura={358} altura={melhor ? 210 : 180} prioridade={posicao === 1} />
-        <span className="m-match__anel">
-          <AnelDaNota nota={imovel.nota} />
-        </span>
-        {melhor && <span className="m-selo">Seu melhor match</span>}
-      </div>
+    <Link para={destino} className={`m-match${melhor ? " m-match--melhor" : ""}`} onClick={() => registrar("imovel_aberto", { codigo: imovel.codigo, posicao, nota: imovel.nota }, lerEstado().token)}>
+      <FotoInteira src={imovel.foto} alt={`${nomeDoImovel(imovel)} no ${imovel.bairro ?? ""}`} largura={358} altura={224} prioridade={posicao === 1} className="m-match__foto" />
       <div className="m-match__corpo">
-        <div className="m-match__nome">
-          <span className="m-match__titulo">{nomeDoImovel(imovel)}</span>
-          <span className="m-match__resumo">{resumoDoImovel(imovel)}</span>
+        <div className="m-match__cabeca">
+          <div className="m-match__nome">
+            {melhor && <span className="m-match__selo">Seu melhor match</span>}
+            <span className="m-match__titulo">{nomeDoImovel(imovel)}</span>
+            <span className="m-match__resumo">{resumoDoImovel(imovel)}</span>
+          </div>
+          <AnelDaNota nota={imovel.nota} fundo={false} />
         </div>
         <div className="m-match__valores">
           <div>
@@ -85,7 +86,7 @@ function textoParaCompartilhar(lista, empresa) {
 }
 
 export default function Resultado() {
-  const { token, previa, resultado, vitrine } = useEstado();
+  const { token, previa, resultado, vitrine, celebrado } = useEstado();
   const [erro, setErro] = useState(null);
   const [carregando, setCarregando] = useState(!resultado);
   const total = resultado ? resultado.matches.length : 0;
@@ -136,14 +137,29 @@ export default function Resultado() {
     window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
   }
 
+  // Resultado novo: comemora uma vez e depois mostra a lista.
+  if (matches.length > 0 && !carregando && celebrado !== resultado.calculado_em) {
+    return (
+      <Celebracao
+        imovel={matches[0]} total={matches.length}
+        aoContinuar={() => {
+          mudarEstado({ celebrado: resultado.calculado_em });
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="m-tela m-tela--clara m-resultado">
-      <section className="m-topo-escuro m-resultado__topo">
-        <div className="m-linha-topo">
-          <img src="/logo-lfg-branca.png" alt="LFG Imóveis" width="80" height="32" className="m-logo" />
+    <div className="m-tela m-resultado">
+      <section className="m-noite m-resultado__topo">
+        <Enfeite nome="Neve" />
+        <div className="m-faixa">
+          <Marca largura={96} />
           <Link para={caminho("prova", 1)} className="m-link-discreto m-link-discreto--escuro">
             Refazer a prova
           </Link>
+          <Enfeite nome="Luzes" />
         </div>
         <h1 className="m-titulo m-titulo--grande">{titulo}</h1>
         {subtitulo && <p className="m-topo-escuro__texto">{subtitulo}</p>}
@@ -191,6 +207,7 @@ export default function Resultado() {
           <span className="m-nota-pequena m-centro">Notas e custos são estimativas a partir das suas respostas.</span>
         </div>
       )}
+      {matches.length + quase.length === 0 && <Vila className="m-vila--clara" />}
       <Rodape />
     </div>
   );

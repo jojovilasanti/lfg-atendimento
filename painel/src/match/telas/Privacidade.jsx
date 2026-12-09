@@ -9,8 +9,8 @@ export default function Privacidade() {
   const empresa = vitrine?.empresa?.nome ?? "LFG Imóveis";
   useTitulo("Privacidade");
   return (
-    <div className="m-tela m-tela--clara m-privacidade">
-      <header className="m-prova__topo">
+    <div className="m-tela m-privacidade">
+      <header className="m-privacidade__topo">
         <div className="m-prova__linha">
           <BotaoVoltar para={caminho()} claro />
           <span className="m-prova__contagem">Privacidade</span>

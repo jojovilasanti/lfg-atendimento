@@ -5,6 +5,8 @@ import { registrar } from "../api.js";
 import { BotaoVoltar, emMil, Link, reais, Rodape, useTitulo } from "../comum.jsx";
 import { useEstado } from "../estado.js";
 import { caminho, ir } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 
 export default function Previa() {
   const { previa, token, respostas } = useEstado();
@@ -29,12 +31,14 @@ export default function Previa() {
   const editar = (n) => `${caminho("prova", n)}?voltar=previa`;
 
   return (
-    <div className="m-tela m-previa">
-      <section className="m-topo-escuro m-previa__topo">
-        <div className="m-linha-topo">
+    <div className="m-tela m-dupla m-previa">
+      <section className="m-dupla__lado m-noite m-previa__topo">
+        <Enfeite nome="Neve" />
+        <div className="m-faixa">
           <BotaoVoltar para={caminho("prova", 10)} />
           <span className="m-previa__selo">Prova concluída</span>
           <span className="m-espaco-44" aria-hidden="true" />
+          <Enfeite nome="Luzes" />
         </div>
         <p className="m-previa__chamada">Você pode buscar imóveis de até</p>
         <p className="m-previa__valor">{emMil(previa.capacidade)}</p>
@@ -54,55 +58,58 @@ export default function Previa() {
           </div>
         )}
         {aVista && <p className="m-previa__nota">Compra à vista: sem parcela, só o que você tem guardado{previa.composicao.permuta > 0 ? " e a troca" : ""}.</p>}
+        <Vila />
       </section>
 
-      <section className="m-painel-claro m-previa__conta">
-        <h2 className="m-subtitulo">Como chegamos nesse valor</h2>
-        <dl className="m-lista-valores">
-          {linhas.map(([rotulo, valor]) => (
-            <div key={rotulo}>
-              <dt>{rotulo}</dt>
-              <dd>{emMil(valor)}</dd>
-            </div>
-          ))}
-          {previa.prazo_meses && (
-            <div>
-              <dt>Prazo e sistema</dt>
-              <dd>
-                {previa.prazo_meses} meses, {previa.sistema === "PRICE" ? "Price" : "SAC"}
-              </dd>
-            </div>
-          )}
-          {previa.custos_da_compra > 0 && (
-            <div>
-              <dt>ITBI e cartório, à parte</dt>
-              <dd>cerca de {reais(previa.custos_da_compra)}</dd>
-            </div>
-          )}
-        </dl>
-      </section>
+      <div className="m-dupla__corpo">
+        <section className="m-previa__conta">
+          <h2 className="m-subtitulo">Como chegamos nesse valor</h2>
+          <dl className="m-lista-valores">
+            {linhas.map(([rotulo, valor]) => (
+              <div key={rotulo}>
+                <dt>{rotulo}</dt>
+                <dd>{emMil(valor)}</dd>
+              </div>
+            ))}
+            {previa.prazo_meses && (
+              <div>
+                <dt>Prazo e sistema</dt>
+                <dd>
+                  {previa.prazo_meses} meses, {previa.sistema === "PRICE" ? "Price" : "SAC"}
+                </dd>
+              </div>
+            )}
+            {previa.custos_da_compra > 0 && (
+              <div>
+                <dt>ITBI e cartório, à parte</dt>
+                <dd>cerca de {reais(previa.custos_da_compra)}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
 
-      <section className="m-previa__alem">
-        <h2 className="m-previa__alem-titulo">Dá para ir além com</h2>
-        <div className="m-chips">
-          <Link para={editar(3)} className="m-chip">Mais entrada</Link>
-          <Link para={editar(5)} className="m-chip">Algo na troca</Link>
-          {!aVista && <Link para={editar(4)} className="m-chip">Outra renda</Link>}
+        <section className="m-previa__alem">
+          <h2 className="m-previa__alem-titulo">Dá para ir além com</h2>
+          <div className="m-chips">
+            <Link para={editar(3)} className="m-chip">Mais entrada</Link>
+            <Link para={editar(5)} className="m-chip">Algo na troca</Link>
+            {!aVista && <Link para={editar(4)} className="m-chip">Outra renda</Link>}
+          </div>
+        </section>
+
+        <p className="m-aviso-simulacao">{previa.aviso}</p>
+
+        <div className="m-acoes-fim">
+          <Link para={caminho("curtir")} className="m-botao">Ver imóveis para curtir</Link>
+          <Link
+            para={caminho("resultado")} className="m-botao-texto"
+            onClick={() => registrar("swipe_pulado", { onde: "previa" }, token)}
+          >
+            Pular e ver meus matches
+          </Link>
         </div>
-      </section>
-
-      <p className="m-aviso-simulacao">{previa.aviso}</p>
-
-      <div className="m-acoes-fim">
-        <Link para={caminho("curtir")} className="m-botao">Ver imóveis para curtir</Link>
-        <Link
-          para={caminho("resultado")} className="m-botao-texto"
-          onClick={() => registrar("swipe_pulado", { onde: "previa" }, token)}
-        >
-          Pular e ver meus matches
-        </Link>
+        <Rodape />
       </div>
-      <Rodape />
     </div>
   );
 }

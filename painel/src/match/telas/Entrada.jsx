@@ -1,12 +1,14 @@
-// Entrada do match. No celular (docs/match-design/Main.dc.html): título, leque
-// de fotos, Começar agora, perfis prontos e como funciona. A partir de 960 px,
+// Entrada do match. No celular (docs/match-design/Main.dc.html): título,
+// Começar agora, um imóvel de verdade, perfis prontos e como funciona. A partir de 960 px,
 // a página desktop (EntradaDesktop.jsx, docs/match-design/Desktop.dc.html).
 import { useEffect, useState } from "react";
 import { registrar } from "../api.js";
-import { AvisoDeErro, ENDERECO_DO_SITE, Foto, fotosDoLeque, Link, Rodape, useTitulo, useTelaLarga } from "../comum.jsx";
+import { AvisoDeErro, ENDERECO_DO_SITE, FichaDoMatch, imovelEmDestaque, Link, Marca, Rodape, useTitulo, useTelaLarga } from "../comum.jsx";
 import { mudarEstado, useEstado } from "../estado.js";
 import { carregarVitrine, comecar, ORIGEM_VALIDA } from "../fluxo.js";
 import { caminho } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 import EntradaDesktop from "./EntradaDesktop.jsx";
 
 const PERFIS_DA_ENTRADA = [
@@ -57,28 +59,22 @@ export default function Entrada() {
 }
 
 function EntradaCelular({ vitrine, erro, comecando, iniciar, expirou, emAndamento }) {
-  const leque = fotosDoLeque(vitrine);
+  const destaque = imovelEmDestaque(vitrine);
 
   return (
     <div className="m-tela m-tela--clara m-entrada">
-      <section className="m-topo-escuro m-entrada__topo">
-        <div className="m-linha-topo">
-          <img src="/logo-lfg-branca.png" alt="LFG Imóveis" width="80" height="32" className="m-logo" />
+      <section className="m-noite m-entrada__topo">
+        <Enfeite nome="Neve" />
+        <Vila />
+        <div className="m-faixa">
+          <Marca largura={96} />
           <a href={vitrine?.empresa?.endereco_site ?? ENDERECO_DO_SITE} className="m-link-discreto m-link-discreto--escuro">
             Voltar ao site
           </a>
+          <Enfeite nome="Luzes" />
         </div>
-        <h1 className="m-entrada__titulo">Descubra o Imóvel Ideal para a sua vida!</h1>
+        <h1 className="m-entrada__titulo">Descubra o imóvel ideal para a sua vida</h1>
         <p className="m-topo-escuro__texto">Responda dez perguntas, curta alguns imóveis e veja os da LFG que cabem no seu bolso, com o custo real por mês.</p>
-        <div className="m-leque" aria-hidden="true">
-          <span className="m-leque__foto m-leque__foto--esquerda"><Foto src={leque[1]?.foto} largura={180} altura={230} /></span>
-          <span className="m-leque__foto m-leque__foto--direita"><Foto src={leque[2]?.foto} largura={180} altura={230} /></span>
-          <span className="m-leque__foto m-leque__foto--meio"><Foto src={leque[0]?.foto} largura={200} altura={270} prioridade /></span>
-          <span className="m-leque__selo">
-            <span className="m-leque__nota">92</span>
-            Combina com você
-          </span>
-        </div>
         {expirou && <p className="m-aviso-claro">Sua sessão terminou. Comece de novo: leva uns 4 minutos.</p>}
         <AvisoDeErro erro={erro} escuro />
         {emAndamento && (
@@ -88,13 +84,14 @@ function EntradaCelular({ vitrine, erro, comecando, iniciar, expirou, emAndament
           {comecando === "livre" ? "Abrindo…" : emAndamento ? "Começar de novo" : "Começar agora"}
         </button>
         <p className="m-entrada__nota">
-          Sem cadastro. Leva uns 4 minutos.{vitrine?.total ? ` ${vitrine.total} imóveis da LFG à venda.` : ""}
+          Sem cadastro. Leva uns 4 minutos.
         </p>
+        <FichaDoMatch imovel={destaque} />
       </section>
 
-      <section className="m-painel-claro m-entrada__perfis">
+      <section className="m-entrada__perfis">
         <h2 className="m-subtitulo">Comece pelo seu momento</h2>
-        <p className="m-ajuda">A prova já vem com as respostas certas para o seu caso.</p>
+        <p className="m-ajuda">A prova já vem com as respostas certas para o seu caso.{vitrine?.total ? ` São ${vitrine.total} imóveis da LFG à venda.` : ""}</p>
         <nav aria-label="Perfis" className="m-perfis">
           {PERFIS_DA_ENTRADA.map((p) => (
             <button key={p.id} type="button" className="m-perfil" onClick={() => iniciar(p.id)} disabled={Boolean(comecando)}>

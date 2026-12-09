@@ -1,8 +1,8 @@
 // Imóvel do resultado: fotos, nota, preço, ficha, custo para morar, dinheiro na
 // mão, tempo até o lugar informado e por que deu match
 // (docs/match-design/Imovel.dc.html). Os números vêm do resultado do servidor.
-import { useEffect, useState } from "react";
-import { AnelDaNota, AvisoDeErro, BotaoVoltar, Carregando, Foto, Link, linkDoImovelNoSite, nomeDoImovel, reais, Rodape, useTitulo } from "../comum.jsx";
+import { useEffect, useRef, useState } from "react";
+import { AnelDaNota, AvisoDeErro, BotaoVoltar, Carregando, FotoInteira, Link, linkDoImovelNoSite, nomeDoImovel, reais, Rodape, useTitulo } from "../comum.jsx";
 import { useEstado } from "../estado.js";
 import { carregarResultado, tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
@@ -48,15 +48,28 @@ function BarraDoCusto({ custo, sistema }) {
 
 function Galeria({ imovel }) {
   const fotos = (imovel.fotos?.length ? imovel.fotos : [imovel.foto]).filter(Boolean);
+  const trilho = useRef(null);
+  const [vista, setVista] = useState(0);
+  const suave = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  const mostrar = (n) => trilho.current?.scrollTo({ left: n * trilho.current.clientWidth, behavior: suave() });
+  const aoRolar = (e) => setVista(Math.round(e.currentTarget.scrollLeft / (e.currentTarget.clientWidth || 1)));
   return (
     <div className="m-galeria">
-      <div className="m-galeria__trilho" tabIndex={0} aria-label="Fotos do imóvel">
-        {fotos.length === 0 && <Foto src={null} alt="Imóvel sem foto" />}
+      <div className="m-galeria__trilho" ref={trilho} onScroll={aoRolar} tabIndex={0} aria-label="Fotos do imóvel">
+        {fotos.length === 0 && <FotoInteira src={null} alt="Imóvel sem foto" />}
         {fotos.map((f, n) => (
-          <Foto key={f} src={f} alt={`Foto ${n + 1} de ${fotos.length}`} largura={390} altura={320} prioridade={n === 0} className="m-galeria__foto" />
+          <FotoInteira key={f} src={f} alt={`Foto ${n + 1} de ${fotos.length}`} largura={640} altura={480} prioridade={n === 0} className="m-galeria__foto" />
         ))}
       </div>
-      {fotos.length > 1 && <span className="m-galeria__contagem">{fotos.length} fotos</span>}
+      {fotos.length > 1 && (
+        <div className="m-galeria__miniaturas">
+          {fotos.map((f, n) => (
+            <button key={f} type="button" className={n === vista ? "vista" : ""} aria-label={`Ver a foto ${n + 1} de ${fotos.length}`} aria-pressed={n === vista} onClick={() => mostrar(n)}>
+              <img src={f} alt="" width="96" height="72" loading="lazy" decoding="async" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -129,73 +142,76 @@ export default function Imovel({ codigo }) {
         </span>
       </div>
 
-      <section className="m-painel-claro m-imovel__cabeca">
-        <div className="m-imovel__nome">
-          <div>
-            <h1 className="m-titulo m-titulo--medio">{nomeDoImovel(imovel)}</h1>
-            <span className="m-imovel__bairro">{[imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</span>
+      <div className="m-imovel__dados">
+        <section className="m-imovel__cabeca">
+          <div className="m-imovel__nome">
+            <div>
+              <h1 className="m-titulo m-titulo--medio">{nomeDoImovel(imovel)}</h1>
+              <span className="m-imovel__bairro">{[imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</span>
+            </div>
+            <AnelDaNota nota={imovel.nota} tamanho={64} fundo={false} />
           </div>
-          <AnelDaNota nota={imovel.nota} tamanho={64} fundo={false} />
-        </div>
-        <p className="m-imovel__preco">{reais(imovel.preco)}</p>
-        {imovel.grupo === "quase" && imovel.acima_do_limite && <p className="m-quase__acima">{imovel.acima_do_limite}% acima do seu limite</p>}
-        {ficha.length > 0 && (
-          <div className="m-ficha" style={{ gridTemplateColumns: `repeat(${ficha.length}, minmax(0, 1fr))` }}>
-            {ficha.map(([v, rotulo]) => (
-              <div key={rotulo}>
-                <span className="m-ficha__numero">{v}</span>
-                <span className="m-ficha__rotulo">{rotulo}</span>
-              </div>
-            ))}
+          <p className="m-imovel__preco">{reais(imovel.preco)}</p>
+          {imovel.grupo === "quase" && imovel.acima_do_limite && <p className="m-quase__acima">{imovel.acima_do_limite}% acima do seu limite</p>}
+          {ficha.length > 0 && (
+            <div className="m-ficha" style={{ gridTemplateColumns: `repeat(${ficha.length}, minmax(0, 1fr))` }}>
+              {ficha.map(([v, rotulo]) => (
+                <div key={rotulo}>
+                  <span className="m-ficha__numero">{v}</span>
+                  <span className="m-ficha__rotulo">{rotulo}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="m-imovel__custo">
+          <div className="m-imovel__custo-topo">
+            <h2 className="m-subtitulo">Para morar aqui</h2>
+            <span className="m-imovel__mes">
+              {reais(c.custo_mensal)}
+              <span> /mês</span>
+            </span>
           </div>
-        )}
-      </section>
+          <BarraDoCusto custo={c} sistema={sistema} />
+        </section>
 
-      <section className="m-imovel__custo">
-        <div className="m-imovel__custo-topo">
-          <h2 className="m-subtitulo">Para morar aqui</h2>
-          <span className="m-imovel__mes">
-            {reais(c.custo_mensal)}
-            <span> /mês</span>
-          </span>
-        </div>
-        <BarraDoCusto custo={c} sistema={sistema} />
-      </section>
-
-      <section className="m-caixa-cinza">
-        <h2 className="m-caixa-cinza__titulo">Na mão, na hora da compra</h2>
-        {c.entrada_usada > 0 && (
+        <section className="m-caixa-cinza">
+          <h2 className="m-caixa-cinza__titulo">Na mão, na hora da compra</h2>
+          {c.entrada_usada > 0 && (
+            <div className="m-caixa-cinza__linha">
+              <span>{respostas?.usa_fgts ? "Entrada com FGTS" : respostas?.pagamento === "a_vista" ? "Pagamento à vista" : "Entrada"}</span>
+              <b>{reais(c.entrada_usada)}</b>
+            </div>
+          )}
           <div className="m-caixa-cinza__linha">
-            <span>{respostas?.usa_fgts ? "Entrada com FGTS" : respostas?.pagamento === "a_vista" ? "Pagamento à vista" : "Entrada"}</span>
-            <b>{reais(c.entrada_usada)}</b>
+            <span>ITBI, escritura e registro</span>
+            <b>{reais(c.itbi + c.cartorio)}</b>
           </div>
-        )}
-        <div className="m-caixa-cinza__linha">
-          <span>ITBI, escritura e registro</span>
-          <b>{reais(c.itbi + c.cartorio)}</b>
-        </div>
-        <div className="m-caixa-cinza__linha m-caixa-cinza__total">
-          <span>Total</span>
-          <b>{reais(c.dinheiro_na_mao)}</b>
-        </div>
-      </section>
-
-      {imovel.minutos !== null && (
-        <section className="m-caixa-cinza m-imovel__tempo">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#005d92" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
-            <circle cx="12" cy="10" r="2.4" />
-          </svg>
-          <div>
-            <span className="m-imovel__tempo-titulo">
-              Cerca de {imovel.minutos} min do {resultado.bairro_informado ?? "lugar que você informou"}
-            </span>
-            <span className="m-imovel__tempo-texto">
-              De carro, em horário comercial{imovel.localizacao_aproximada ? ". Localização aproximada, pelo centro do bairro." : "."}
-            </span>
+          <div className="m-caixa-cinza__linha m-caixa-cinza__total">
+            <span>Total</span>
+            <b>{reais(c.dinheiro_na_mao)}</b>
           </div>
         </section>
-      )}
+
+        {imovel.minutos !== null && (
+          <section className="m-caixa-cinza m-imovel__tempo">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#005d92" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+              <circle cx="12" cy="10" r="2.4" />
+            </svg>
+            <div>
+              <span className="m-imovel__tempo-titulo">
+                Cerca de {imovel.minutos} min do {resultado.bairro_informado ?? "lugar que você informou"}
+              </span>
+              <span className="m-imovel__tempo-texto">
+                De carro, em horário comercial{imovel.localizacao_aproximada ? ". Localização aproximada, pelo centro do bairro." : "."}
+              </span>
+            </div>
+          </section>
+        )}
+
+      </div>
 
       {(imovel.motivos?.a_favor?.length > 0 || imovel.motivos?.contra) && (
         <section className="m-por-que">
@@ -204,15 +220,16 @@ export default function Imovel({ codigo }) {
         </section>
       )}
 
-      <p className="m-aviso-simulacao">{resultado.aviso}</p>
-
-      <div className="m-acoes-fim">
-        <Link para={caminho("visita", imovel.codigo)} className="m-botao">Quero visitar</Link>
-        <div className="m-acoes-fim__linha">
-          <Link para={`${caminho("visita", imovel.codigo)}?assunto=simular`} className="m-botao-borda">Simular com especialista</Link>
-          <button type="button" className="m-botao-borda m-botao-borda--curto" onClick={compartilhar}>Compartilhar</button>
+      <div className="m-imovel__fim">
+        <p className="m-aviso-simulacao">{resultado.aviso}</p>
+        <div className="m-acoes-fim">
+          <Link para={caminho("visita", imovel.codigo)} className="m-botao">Quero visitar</Link>
+          <div className="m-acoes-fim__linha">
+            <Link para={`${caminho("visita", imovel.codigo)}?assunto=simular`} className="m-botao-borda">Simular com especialista</Link>
+            <button type="button" className="m-botao-borda m-botao-borda--curto" onClick={compartilhar}>Compartilhar</button>
+          </div>
+          <a href={linkNoSite} target="_blank" rel="noopener" className="m-botao-texto">Ver no site da LFG</a>
         </div>
-        <a href={linkNoSite} target="_blank" rel="noopener" className="m-botao-texto">Ver no site da LFG</a>
       </div>
       <Rodape />
     </div>

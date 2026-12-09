@@ -1,38 +1,45 @@
-// Swipe: cartão com a foto inteira, sem preço; passar, amei (vale o dobro) e
+// Swipe: cartão com a foto livre e os dados embaixo, sem preço; passar, amei (vale o dobro) e
 // curtir (docs/match-design/Swipe.dc.html). Cada gesto vai para o servidor, que
 // guarda o gosto da pessoa e usa no resultado.
 import { useEffect, useRef, useState } from "react";
 import { chamar, registrar } from "../api.js";
-import { AvisoDeErro, Carregando, Foto, Link, nomeDoImovel, useTitulo } from "../comum.jsx";
+import { AvisoDeErro, Carregando, FotoInteira, Link, nomeDoImovel, useTitulo } from "../comum.jsx";
 import { lerEstado, mudarEstado, useEstado } from "../estado.js";
 import { tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 
 const LIMITE_DO_ARRASTO = 90;
 const TEMPO_DE_SAIDA = 260;
 const semMovimento = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const comMaiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
-function Cartao({ cartao, topo, deslocamento, saindo, arrastando, eventos }) {
+// Cada cartão da pilha: o de cima acompanha o dedo (as variáveis --dx e --giro
+// vêm do arrasto, sem redesenhar a tela) e os de trás mostram que tem mais.
+function Cartao({ cartao, lugar, saindo, arrastando, eventos }) {
   const quartos = cartao.dormitorios ? `, ${cartao.dormitorios} quarto${cartao.dormitorios === 1 ? "" : "s"}` : "";
-  let transform;
-  if (saindo) transform = saindo === "amei" ? "translateY(-120%) scale(0.9)" : `translateX(${saindo === "curtir" ? 130 : -130}%) rotate(${saindo === "curtir" ? 14 : -14}deg)`;
-  else if (topo && deslocamento) transform = `translateX(${deslocamento}px) rotate(${deslocamento / 18}deg)`;
-  const marca = saindo ?? (deslocamento > 40 ? "curtir" : deslocamento < -40 ? "passar" : null);
+  const topo = lugar === 0;
+  const classes = ["m-cartao", topo ? "m-cartao--topo" : `m-cartao--atras m-cartao--atras-${lugar}`, arrastando ? "m-cartao--arrastando" : "", saindo ? `m-cartao--sai m-cartao--sai-${saindo}` : ""];
   return (
-    <article
-      className={`m-cartao${topo ? " m-cartao--topo" : " m-cartao--atras"}${arrastando ? " m-cartao--arrastando" : ""}`}
-      style={transform ? { transform } : undefined} aria-hidden={!topo} {...(topo ? eventos : {})}
-    >
-      <Foto src={cartao.foto} alt={`Foto de ${nomeDoImovel(cartao).toLowerCase()} no ${cartao.bairro ?? "imóvel"}`} largura={358} altura={560} prioridade={topo} className="m-cartao__foto" />
-      {topo && marca && <span className={`m-cartao__marca m-cartao__marca--${marca}`}>{marca === "passar" ? "Passo" : marca === "amei" ? "Amei" : "Curti"}</span>}
+    <article className={classes.filter(Boolean).join(" ")} aria-hidden={!topo} {...(topo ? eventos : {})}>
+      <FotoInteira src={cartao.foto} alt={`Foto de ${nomeDoImovel(cartao).toLowerCase()} no ${cartao.bairro ?? "imóvel"}`} largura={420} altura={420} prioridade className="m-cartao__foto" />
       <div className="m-cartao__info">
-        <div>
-          <span className="m-cartao__titulo">
-            {nomeDoImovel(cartao)}
-            {quartos}
-          </span>
-          {cartao.bairro && <span className="m-cartao__bairro">{cartao.bairro}</span>}
+        <div className="m-cartao__linha">
+          <div>
+            <span className="m-cartao__titulo">
+              {nomeDoImovel(cartao)}
+              {quartos}
+            </span>
+            {cartao.bairro && <span className="m-cartao__bairro">{cartao.bairro}</span>}
+          </div>
+          {topo && (
+            <span className="m-cartao__marcas" aria-hidden="true">
+              <span className="m-cartao__marca m-cartao__marca--passar">Passo</span>
+              <span className="m-cartao__marca m-cartao__marca--curtir">Curti</span>
+              <span className="m-cartao__marca m-cartao__marca--amei">Amei</span>
+            </span>
+          )}
         </div>
         {cartao.etiquetas?.length > 0 && (
           <div className="m-cartao__etiquetas">
@@ -42,6 +49,8 @@ function Cartao({ cartao, topo, deslocamento, saindo, arrastando, eventos }) {
           </div>
         )}
       </div>
+      {topo && <span className="m-cartao__borda m-cartao__borda--curtir" aria-hidden="true" />}
+      {topo && <span className="m-cartao__borda m-cartao__borda--passar" aria-hidden="true" />}
     </article>
   );
 }
@@ -50,10 +59,11 @@ export default function Curtir() {
   const { token, swipe, previa } = useEstado();
   const [erro, setErro] = useState(null);
   const [carregando, setCarregando] = useState(!swipe);
-  const [deslocamento, setDeslocamento] = useState(0);
   const [arrastando, setArrastando] = useState(false);
   const [saindo, setSaindo] = useState(null);
   const inicio = useRef(null);
+  const deslocamento = useRef(0);
+  const palco = useRef(null);
   useTitulo("Curtiu?");
 
   async function carregar() {
@@ -83,7 +93,20 @@ export default function Curtir() {
   const cartoes = swipe?.cartoes ?? [];
   const feitos = swipe?.feitos ?? 0;
   const atual = cartoes[feitos];
-  const seguinte = cartoes[feitos + 1];
+  const pilha = cartoes.slice(feitos, feitos + 3);
+
+  // O arrasto só mexe em variáveis do CSS: o cartão, a borda e os botões respondem.
+  function mover(px) {
+    deslocamento.current = px;
+    const estilo = palco.current?.style;
+    if (!estilo) return;
+    const forca = Math.min(1, Math.abs(px) / LIMITE_DO_ARRASTO);
+    estilo.setProperty("--dx", `${px}px`);
+    estilo.setProperty("--giro", `${Math.max(-14, Math.min(14, px / 18))}deg`);
+    estilo.setProperty("--curtir", px > 0 ? forca : 0);
+    estilo.setProperty("--passar", px < 0 ? forca : 0);
+    estilo.setProperty("--avanco", forca);
+  }
 
   function terminar() {
     registrar("swipe_concluido", { gestos: lerEstado().swipe?.feitos ?? 0 }, token);
@@ -100,7 +123,7 @@ export default function Curtir() {
     window.setTimeout(
       () => {
         setSaindo(null);
-        setDeslocamento(0);
+        mover(0);
         mudarEstado((e) => ({ swipe: { ...e.swipe, feitos: ordem }, resultado: null }));
         if (ordem >= cartoes.length) terminar();
       },
@@ -117,20 +140,20 @@ export default function Curtir() {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     },
     onPointerMove: (e) => {
-      if (inicio.current !== null) setDeslocamento(e.clientX - inicio.current);
+      if (inicio.current !== null) mover(e.clientX - inicio.current);
     },
     onPointerUp: () => {
       if (inicio.current === null) return;
       inicio.current = null;
       setArrastando(false);
-      if (deslocamento > LIMITE_DO_ARRASTO) decidir("curtir");
-      else if (deslocamento < -LIMITE_DO_ARRASTO) decidir("passar");
-      else setDeslocamento(0);
+      if (deslocamento.current > LIMITE_DO_ARRASTO) decidir("curtir");
+      else if (deslocamento.current < -LIMITE_DO_ARRASTO) decidir("passar");
+      else mover(0);
     },
     onPointerCancel: () => {
       inicio.current = null;
       setArrastando(false);
-      setDeslocamento(0);
+      mover(0);
     },
   };
 
@@ -145,8 +168,10 @@ export default function Curtir() {
   });
 
   return (
-    <div className="m-tela m-tela--escura m-curtir">
-      <header className="m-curtir__topo">
+    <div className="m-tela m-noite m-curtir" ref={palco}>
+      <Enfeite nome="Neve" />
+      <Vila />
+      <header className="m-faixa m-curtir__topo">
         <div className="m-curtir__titulos">
           <span className="m-curtir__titulo">Curtiu?</span>
           <span className="m-curtir__contagem" aria-live="polite">
@@ -156,6 +181,7 @@ export default function Curtir() {
         <Link para={caminho("resultado")} className="m-link-discreto m-link-discreto--escuro" onClick={() => registrar("swipe_pulado", { gestos: feitos }, token)}>
           Pular
         </Link>
+        <Enfeite nome="Luzes" />
       </header>
 
       {carregando && <Carregando texto="Separando imóveis para você" escuro />}
@@ -169,30 +195,34 @@ export default function Curtir() {
       )}
 
       {atual && (
-        <>
+        <div className="m-curtir__palco">
           <div className="m-pilha">
-            {seguinte && <Cartao cartao={seguinte} topo={false} />}
-            <Cartao key={atual.codigo} cartao={atual} topo deslocamento={deslocamento} saindo={saindo} arrastando={arrastando} eventos={eventos} />
+            {pilha.map((c, lugar) => (
+              <Cartao key={c.codigo} cartao={c} lugar={lugar} saindo={lugar === 0 ? saindo : null} arrastando={lugar === 0 && arrastando} eventos={eventos} />
+            )).reverse()}
           </div>
           <div className="m-gestos">
-            <button type="button" className="m-gesto m-gesto--passar" aria-label="Passar" onClick={() => decidir("passar")}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+            <button type="button" className={`m-gesto m-gesto--passar${saindo === "passar" ? " m-gesto--feito" : ""}`} aria-label="Passar" onClick={() => decidir("passar")}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#003654" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
             </button>
-            <button type="button" className="m-gesto m-gesto--amei" aria-label="Amei, vale o dobro" onClick={() => decidir("amei")}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#005d92" stroke="#005d92" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+            <button type="button" className={`m-gesto m-gesto--amei${saindo === "amei" ? " m-gesto--feito" : ""}`} aria-label="Amei, vale o dobro" onClick={() => decidir("amei")}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="#003654" stroke="#003654" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
               </svg>
             </button>
-            <button type="button" className="m-gesto m-gesto--curtir" aria-label="Curtir" onClick={() => decidir("curtir")}>
+            <button type="button" className={`m-gesto m-gesto--curtir${saindo === "curtir" ? " m-gesto--feito" : ""}`} aria-label="Curtir" onClick={() => decidir("curtir")}>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="#003654" stroke="#003654" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z" />
               </svg>
             </button>
           </div>
-          <p className="m-curtir__dica">Arraste para o lado ou toque. A estrela vale o dobro.</p>
-        </>
+          <p className="m-curtir__dica">
+            Arraste para o lado ou toque. A estrela vale o dobro.
+            <span className="m-curtir__teclas">No teclado: <kbd>←</kbd> passa, <kbd>↑</kbd> amei, <kbd>→</kbd> curte.</span>
+          </p>
+        </div>
       )}
     </div>
   );

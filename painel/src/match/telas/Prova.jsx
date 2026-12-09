@@ -9,6 +9,8 @@ import { AvisoDeErro, BotaoVoltar, Link, useTitulo } from "../comum.jsx";
 import { useEstado } from "../estado.js";
 import { carregarVitrine, salvarRespostas, tratarErroDeSessao } from "../fluxo.js";
 import { caminho, ir } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 
 const pulaRenda = (r) => r.pagamento === "a_vista";
 const proxima = (n, r) => (n === 3 && pulaRenda(r) ? 5 : n + 1);
@@ -27,7 +29,7 @@ function Opcoes({ opcoes, valor, aoEscolher, rotulo }) {
         >
           <span className="m-opcao__marca" aria-hidden="true">
             {valor === o.id && (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#003654" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="m-opcao__certo" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#003654" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
               </svg>
             )}
@@ -292,36 +294,42 @@ export default function Prova({ numero }) {
   const voltar = n === 1 ? caminho() : voltarParaPrevia ? caminho("previa") : caminho("prova", anterior(n, respostas));
 
   return (
-    <div className="m-tela m-tela--clara m-prova">
-      <header className="m-prova__topo">
-        <div className="m-prova__linha">
-          <BotaoVoltar para={voltar} claro />
-          <span className="m-prova__contagem">{n} de 10</span>
-          <Link para={caminho()} className="m-link-discreto">
-            Sair
-          </Link>
-        </div>
-        <div role="progressbar" aria-label="Progresso da prova" aria-valuemin={1} aria-valuemax={10} aria-valuenow={n} className="m-progresso">
-          {PERGUNTAS.map((p) => (
-            <span key={p.numero} className={p.numero < n ? "m-progresso--feito" : p.numero === n ? "m-progresso--agora" : ""} />
-          ))}
-        </div>
-      </header>
-
-      <section className="m-prova__pergunta">
-        <h1 className="m-titulo">{pergunta.titulo}</h1>
-        <p className="m-ajuda">{ajuda}</p>
-      </section>
-
-      <div className="m-prova__corpo">
-        <Corpo n={n} rascunho={rascunho} mudar={setRascunho} bairros={vitrine?.bairros ?? []} idBairros={idBairros} />
+    <div className="m-tela m-dupla m-prova">
+      <div className="m-dupla__lado m-noite">
+        <Enfeite nome="Neve" />
+        <header className="m-prova__topo">
+          <div className="m-prova__linha">
+            <BotaoVoltar para={voltar} claro />
+            <span className="m-prova__contagem">Pergunta {n} de 10</span>
+            <Link para={caminho()} className="m-link-discreto">
+              Sair
+            </Link>
+          </div>
+          <div role="progressbar" aria-label="Progresso da prova" aria-valuemin={1} aria-valuemax={10} aria-valuenow={n} className="m-progresso">
+            {PERGUNTAS.map((p) => (
+              <span key={p.numero} className={p.numero < n ? "m-progresso--feito" : p.numero === n ? "m-progresso--agora" : ""} />
+            ))}
+          </div>
+        </header>
+        <section className="m-prova__pergunta">
+          <h1 className="m-titulo">{pergunta.titulo}</h1>
+          <p className="m-ajuda">{ajuda}</p>
+        </section>
+        <Vila />
       </div>
 
-      <div className="m-prova__rodape">
-        <AvisoDeErro erro={erro} />
-        <button type="button" className="m-botao" disabled={!pronta || salvando} onClick={continuar}>
-          {salvando ? "Salvando…" : voltarParaPrevia ? "Refazer a conta" : n === 10 ? "Ver o resultado da prova" : "Continuar"}
-        </button>
+      <div className="m-dupla__corpo">
+        <div className="m-prova__corpo">
+          <Corpo n={n} rascunho={rascunho} mudar={setRascunho} bairros={vitrine?.bairros ?? []} idBairros={idBairros} />
+        </div>
+
+        <Vila className="m-vila--clara" />
+        <div className="m-prova__rodape">
+          <AvisoDeErro erro={erro} />
+          <button type="button" className="m-botao" disabled={!pronta || salvando} onClick={continuar}>
+            {salvando ? "Salvando…" : voltarParaPrevia ? "Refazer a conta" : n === 10 ? "Ver o resultado da prova" : "Continuar"}
+          </button>
+        </div>
       </div>
     </div>
   );

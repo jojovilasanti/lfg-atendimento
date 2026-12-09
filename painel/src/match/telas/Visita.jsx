@@ -3,10 +3,12 @@
 // mesma porta do formulário do site (captador, rodízio, bolsão) e só responde "ok".
 import { useState } from "react";
 import { chamar } from "../api.js";
-import { AvisoDeErro, BotaoVoltar, emMil, Foto, Link, nomeDoImovel, Rodape, useTitulo } from "../comum.jsx";
+import { AvisoDeErro, BotaoVoltar, emMil, FotoInteira, Link, nomeDoImovel, Rodape, useTitulo } from "../comum.jsx";
 import { useEstado } from "../estado.js";
 import { tratarErroDeSessao } from "../fluxo.js";
 import { caminho } from "../rotas.js";
+import { Enfeite } from "../tema.jsx";
+import Vila from "../Vila.jsx";
 
 // (67) 9 9999-0000 enquanto a pessoa digita.
 function mascaraDoWhatsapp(texto) {
@@ -50,69 +52,73 @@ export default function Visita({ codigo }) {
 
   if (pronto) {
     return (
-      <div className="m-tela m-visita m-visita--pronto">
-        <section className="m-topo-escuro m-visita__topo">
+      <div className="m-tela m-noite m-visita--pronto">
+        <Enfeite nome="Neve" />
+        <Vila />
+        <section className="m-visita__recado">
           <span className="m-visita__ok" aria-hidden="true">
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#003654" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             </svg>
           </span>
-          <h1 className="m-titulo m-titulo--escuro">Pedido recebido!</h1>
+          <h1 className="m-titulo">Pedido recebido!</h1>
           <p className="m-topo-escuro__texto">A LFG vai chamar você no WhatsApp para marcar o melhor horário.</p>
-        </section>
-        <div className="m-acoes-fim">
           <Link para={caminho("resultado")} className="m-botao">Ver meus outros matches</Link>
-        </div>
-        <Rodape />
+        </section>
+        <Rodape escuro />
       </div>
     );
   }
 
   return (
-    <div className="m-tela m-visita">
-      <section className="m-topo-escuro m-visita__topo">
+    <div className="m-tela m-dupla m-visita">
+      <section className="m-dupla__lado m-noite m-visita__topo">
+        <Enfeite nome="Neve" />
         <BotaoVoltar para={imovel ? caminho("imovel", codigo) : caminho("resultado")} rotulo="Voltar ao imóvel" />
-        <h1 className="m-titulo m-titulo--escuro">Bora conhecer de perto?</h1>
+        <h1 className="m-titulo">Bora conhecer de perto?</h1>
         <p className="m-topo-escuro__texto">Deixe seu contato. A LFG chama você no WhatsApp para marcar o melhor horário.</p>
+        {imovel && (
+          <div className="m-visita__imovel">
+            <FotoInteira src={imovel.foto} alt="" largura={420} altura={260} className="m-visita__foto" />
+            <div>
+              <span className="m-visita__nome">{nomeDoImovel(imovel)}</span>
+              <span className="m-visita__resumo">{[imovel.bairro, emMil(imovel.preco)].filter(Boolean).join(", ")}</span>
+              <span className="m-visita__nota">{imovel.nota} de match</span>
+            </div>
+          </div>
+        )}
+        <Vila />
       </section>
 
-      {imovel && (
-        <div className="m-visita__imovel">
-          <Foto src={imovel.foto} alt="" largura={84} altura={70} className="m-visita__foto" />
-          <div>
-            <span className="m-visita__nome">{nomeDoImovel(imovel)}</span>
-            <span className="m-visita__resumo">{[imovel.bairro, emMil(imovel.preco)].filter(Boolean).join(", ")}</span>
-            <span className="m-visita__nota">{imovel.nota} de match</span>
+      <div className="m-dupla__corpo">
+        <form className="m-formulario" onSubmit={enviar} noValidate>
+          <div className="m-campo">
+            <label htmlFor="m-nome" className="m-campo__rotulo">Seu nome</label>
+            <input id="m-nome" className="m-campo__entrada" type="text" autoComplete="name" maxLength={80} placeholder="Como podemos te chamar" value={nome} onChange={(e) => setNome(e.target.value)} />
           </div>
-        </div>
-      )}
-
-      <form className="m-formulario" onSubmit={enviar} noValidate>
-        <div className="m-campo">
-          <label htmlFor="m-nome" className="m-campo__rotulo">Seu nome</label>
-          <input id="m-nome" className="m-campo__entrada" type="text" autoComplete="name" maxLength={80} placeholder="Como podemos te chamar" value={nome} onChange={(e) => setNome(e.target.value)} />
-        </div>
-        <div className="m-campo">
-          <label htmlFor="m-whatsapp" className="m-campo__rotulo">WhatsApp</label>
-          <input
-            id="m-whatsapp" className="m-campo__entrada" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="(67) 9 0000-0000"
-            value={whatsapp} onChange={(e) => setWhatsapp(mascaraDoWhatsapp(e.target.value))}
-          />
-        </div>
-        <label className="m-aceite">
-          <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
-          <span>
-            Autorizo a LFG a usar minhas respostas e meu contato para me atender.{" "}
-            <a href={caminho("privacidade")} target="_blank" rel="noopener">Ver a política de privacidade</a>
-          </span>
-        </label>
-        <AvisoDeErro erro={erro} />
-        <button type="submit" className="m-botao" disabled={!valido || enviando}>
-          {enviando ? "Enviando…" : "Quero visitar"}
-        </button>
-        <span className="m-nota-pequena m-centro">Seus dados não são compartilhados com terceiros.</span>
-      </form>
-      <Rodape />
+          <div className="m-campo">
+            <label htmlFor="m-whatsapp" className="m-campo__rotulo">WhatsApp</label>
+            <input
+              id="m-whatsapp" className="m-campo__entrada" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="(67) 9 0000-0000"
+              value={whatsapp} onChange={(e) => setWhatsapp(mascaraDoWhatsapp(e.target.value))}
+            />
+          </div>
+          <label className="m-aceite">
+            <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
+            <span>
+              Autorizo a LFG a usar minhas respostas e meu contato para me atender.{" "}
+              <a href={caminho("privacidade")} target="_blank" rel="noopener">Ver a política de privacidade</a>
+            </span>
+          </label>
+          <AvisoDeErro erro={erro} />
+          <button type="submit" className="m-botao" disabled={!valido || enviando}>
+            {enviando ? "Enviando…" : "Quero visitar"}
+          </button>
+          <span className="m-nota-pequena m-centro">Seus dados não são compartilhados com terceiros.</span>
+        </form>
+        <Vila className="m-vila--clara" />
+        <Rodape />
+      </div>
     </div>
   );
 }
