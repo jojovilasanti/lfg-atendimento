@@ -558,3 +558,15 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
 - **Tela do lead:** o bloco "Perfil do Match" (`painel/src/paginas/PerfilDoMatch.jsx`) fica na aba Ficha. Quem vê é quem já pode ver o lead.
 - **Teste:** com a chave do simulador, o lead nasce como `sim-match-<número>` e não entra na distribuição. Nenhum teste chega a um corretor.
 - **Ficou de fora:** a Thais abrir a conversa sozinha. Para escrever primeiro a quem nunca falou com o número oficial, a Meta exige um modelo de mensagem aprovado, e o texto do modelo depende do gestor. Até lá, quem chama o cliente é o corretor que recebe o lead. Quando o cliente responder, a Thais já encontra o perfil na ficha.
+
+## Decisões tomadas na Etapa 8 (09/12/2026)
+
+- A configuração fica na tela Site, aba **Match** (só o gestor, como o resto da tela Site). Nela: liga e desliga, texto do menu, os parâmetros da simulação e os pesos da nota.
+- O banco confere cada gravação da chave match (gatilho `configuracoes_conferir_match`). Ele recusa valores fora das faixas: juros de 1% a 30% ao ano, financiamento de 10% a 95%, parcela de 10% a 50% da renda, prazo de 60 a 420 meses, ITBI de 0% a 10%, cartório de R$ 0 a R$ 100 mil, de 0,5 a 10 minutos por km, pesos inteiros que somem 100. Também não deixa ligar o Match enquanto faltar algum parâmetro.
+- O painel do gestor usa a função `match_painel(desde, até)`, que só o gestor pode chamar. Ela mostra:
+  - o funil: entrou, terminou a prova, viu o resultado, pediu visita, visita marcada;
+  - as portas de entrada, pelo `?origem=` do link;
+  - as buscas sem resultado, por faixa de preço e bairro;
+  - quantos leads do Match viram visita, comparado com os outros leads de compra do mesmo período.
+- O funil não conta os testes: sessões com origem `teste-…` e leads `sim-…`.
+- "Visita marcada" conta uma visita na Agenda, ligada ao lead, que não foi cancelada e foi criada depois da sessão.

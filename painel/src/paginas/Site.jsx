@@ -7,6 +7,7 @@ import {
 } from "../siteTema.js";
 import { exigir, mensagemDeErro, supabase } from "../supabase.js";
 import BannersDoSite from "./BannersDoSite.jsx";
+import MatchDoSite from "./MatchDoSite.jsx";
 
 const ABAS = [
   ["aparencia", "Aparência"],
@@ -16,6 +17,7 @@ const ABAS = [
   ["textos", "Textos e botões"],
   ["contatos", "Dados e contatos"],
   ["publicacao", "Publicação"],
+  ["match", "Match"],
 ];
 const LIMITE_IMAGEM = 5 * 1024 * 1024;
 const LIMITE_BAIRROS = 12;
@@ -596,8 +598,9 @@ export default function Site() {
           )}
 
           {aba === "banners" && <BannersDoSite whatsapp={campos.whatsapp} />}
+          {aba === "match" && <MatchDoSite />}
 
-          {aba !== "banners" && <>
+          {aba !== "banners" && aba !== "match" && <>
           <Erro mensagem={erro} />
           {aviso && <p className="aviso-ok" role="status" style={{ margin: 0 }}>{aviso}</p>}
           <div className={`barra-salvar-site ${naoSalvo ? "pendente" : ""}`}>
