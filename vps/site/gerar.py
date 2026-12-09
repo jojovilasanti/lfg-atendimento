@@ -327,6 +327,8 @@ EQUIPE = []
 # Empreendimentos e banners ativos, cadastrados no painel; preenchidas em gerar().
 EMPREENDIMENTOS = []
 BANNERS = []
+# Match LFG (/match): o item entra no menu quando o gestor liga (Site → Match no painel).
+MATCH = {}
 
 
 def iniciais(nome):
@@ -584,6 +586,8 @@ def pagina(config, versao, titulo, descricao, corpo, imagem=None, barra_movel=""
     itens_do_menu = [("/comprar/", "Comprar"), ("/alugar/", "Alugar")]
     if EMPREENDIMENTOS:
         itens_do_menu.append(("/empreendimentos/", "Empreendimentos"))
+    if MATCH.get("ativo") is True:
+        itens_do_menu.append(("/match", e(str(MATCH.get("texto_menu") or "").strip()[:40] or "Encontre seu imóvel ideal")))
     itens_do_menu += [("/sobre/", "Sobre"), ("/contato/", "Contato")]
     atual = href(caminho)
     links_do_menu = "\n      ".join(
@@ -1921,6 +1925,8 @@ def gerar(dados, pasta, versao):
     EQUIPE.extend(p for p in dados.get("equipe") or [] if (p.get("nome") or "").strip())
     EMPREENDIMENTOS.clear()
     EMPREENDIMENTOS.extend(m for m in dados.get("empreendimentos") or [] if SLUG_VALIDO.match(m.get("slug") or "") and (m.get("nome") or "").strip())
+    MATCH.clear()
+    MATCH.update(dados.get("match") or {})
     BANNERS.clear()
     BANNERS.extend(resolver_banners(dados.get("banners"), imoveis))
     # Bairros da faixa abaixo do banner: sem repetidos, no máximo 12.

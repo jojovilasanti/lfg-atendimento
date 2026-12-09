@@ -54,8 +54,13 @@ function matchLocal() {
   };
 }
 
+// MATCH_SO=1: monta só o Match, para o site (www.lfgimoveis.com.br/match), com os
+// arquivos em /match/assets. scripts/publicar-match.sh usa este modo.
+const soMatch = process.env.MATCH_SO === "1";
+
 export default defineConfig({
   plugins: [react(), matchLocal()],
+  ...(soMatch ? { base: "/match/", publicDir: false } : {}),
   // "@/" aponta para src/ (componentes do React Bits instalados pelo shadcn vão para src/efeitos).
   // "@match-prova" é a prova do match, a mesma que o servidor usa.
   resolve: {
@@ -65,5 +70,7 @@ export default defineConfig({
     },
   },
   server: { port: 5173, strictPort: true, fs: { allow: [raiz("."), raiz("../supabase/functions/_shared/match")] } },
-  build: { rollupOptions: { input: { painel: raiz("./index.html"), match: raiz("./match/index.html") } } },
+  build: soMatch
+    ? { outDir: "dist-match", emptyOutDir: true, rollupOptions: { input: { match: raiz("./match/index.html") } } }
+    : { rollupOptions: { input: { painel: raiz("./index.html"), match: raiz("./match/index.html") } } },
 });

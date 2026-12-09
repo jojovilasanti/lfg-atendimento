@@ -96,6 +96,10 @@ export class ErroMatch extends Error {
 export const LIMITE_POR_IP = 300;
 export const LIMITE_POR_SESSAO = 60;
 export const LIMITE_DE_VISITAS_POR_HORA = 3;
+// Tetos de todo o match por hora. O limite por IP depende do x-forwarded-for, que
+// quem ataca pode inventar; estes seguram o banco mesmo assim (etapa 9).
+export const LIMITE_DE_SESSOES_POR_HORA = 1_500;
+export const LIMITE_DE_EVENTOS_SEM_SESSAO_POR_HORA = 5_000;
 export const MAXIMO_DE_SWIPES = 30;
 
 // Só para o teste interno enquanto o gestor não preenche os parâmetros (etapa 8).
@@ -202,6 +206,7 @@ async function sessaoCriar(banco: Banco, pedido: Pedido): Promise<Resposta> {
   const { perfil, origem } = pedido.corpo;
   if (perfil !== undefined && perfil !== null && (typeof perfil !== "string" || !(perfil in PERFIS))) throw new ErroMatch(400, "perfil: opção inválida");
   if (origem !== undefined && origem !== null && (typeof origem !== "string" || !ORIGEM.test(origem))) throw new ErroMatch(400, "origem: inválida");
+  if (!(await banco.contar("sessoes:todas", LIMITE_DE_SESSOES_POR_HORA, "hour"))) throw new ErroMatch(429, "O Match está muito procurado agora. Tente de novo em alguns minutos.");
   const respostas: Respostas = perfil ? structuredClone(PERFIS[perfil as string].respostas) : {};
   const token = novoToken();
   const { id } = await banco.criarSessao({ token_hash: await sha256(token), perfil: (perfil as string) ?? null, origem: (origem as string) ?? null, respostas });
@@ -517,6 +522,8 @@ async function evento(banco: Banco, pedido: Pedido): Promise<Resposta> {
   const dados = pedido.corpo.dados ?? null;
   if (dados !== null && (!ehObjeto(dados) || JSON.stringify(dados).length > 1_000)) throw new ErroMatch(400, "dados: até 1.000 letras");
   const sessao = pedido.token || !EVENTOS_SEM_SESSAO.has(nome) ? await sessaoDoPedido(banco, pedido) : null;
+  // Sem sessão não há limite por sessão: conta no teto geral e, passado dele, só não grava.
+  if (!sessao && !(await banco.contar("eventos:sem-sessao", LIMITE_DE_EVENTOS_SEM_SESSAO_POR_HORA, "hour"))) return { status: 200, corpo: { ok: true } };
   if (nome === "imovel_aberto" && sessao) {
     const codigo = lerCodigo((dados as Record<string, unknown> | null)?.codigo);
     await banco.marcarClique(sessao.id, codigo);

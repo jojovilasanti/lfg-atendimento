@@ -570,3 +570,23 @@ Conferido no banco antes da Etapa 1 e combinado com o Joacyr:
   - quantos leads do Match viram visita, comparado com os outros leads de compra do mesmo período.
 - O funil não conta os testes: sessões com origem `teste-…` e leads `sim-…`.
 - "Visita marcada" conta uma visita na Agenda, ligada ao lead, que não foi cancelada e foi criada depois da sessão.
+
+## Decisões tomadas na Etapa 9 (09/12/2026)
+
+- **Endereço:** `www.lfgimoveis.com.br/match`. O Caddy entrega `/var/www/lfg-match` (bloco `@match` em `site_lfg`), fora da pasta do gerador do site. Qualquer endereço do app (`/match/prova/3`…) abre o `index.html`.
+- **Publicação:** `bash scripts/publicar-match.sh`. Ele monta só o Match (`MATCH_SO=1`, `base /match/`) a partir do commit atual, numa cópia limpa do projeto. Alterações fora do commit não vão junto. A troca é atômica e deixa a versão anterior guardada.
+- **Segurança da página:** CSP só com o necessário:
+  - scripts do próprio site;
+  - fontes do Google;
+  - fotos do Tokko e do Supabase;
+  - chamadas só para o Supabase;
+  - a página não abre dentro de outra (`frame-ancestors 'none'`).
+
+  Também há `Permissions-Policy` sem câmera, microfone e localização. O pacote não pode mencionar o simulador; se mencionar, o script cancela a publicação.
+- **Segurança da função (v6):** o limite por IP depende do `x-forwarded-for`, que quem ataca pode inventar. Por isso entram dois tetos por hora, para todo o Match:
+  - 1.500 sessões novas; acima disso, quem chega vê "O Match está muito procurado agora";
+  - 5.000 eventos sem sessão; acima disso, o evento não é gravado.
+
+  O limite de pedidos de visita continua: 3 por hora por sessão e 60 por hora no total.
+- **Menu do site:** `site_dados` passou a trazer `match = {ativo, texto_menu}`, e os parâmetros não saem dali. Com o Match ligado, o gerador põe o item entre "Empreendimentos" e "Sobre". Como `site_versao` é o md5 de `site_dados`, ligar ou desligar refaz o site no minuto seguinte. No menu do computador, os itens não quebram linha; de 901 a 1100 px o espaço entre eles diminui.
+- **Privacidade:** a página `/match/privacidade` diz o que o Match guarda, para quê, por quanto tempo e com quem compartilha.

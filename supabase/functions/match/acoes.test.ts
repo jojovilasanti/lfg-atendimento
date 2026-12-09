@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { Gesto, ImovelDoMatch } from "../_shared/match/motor.ts";
 import {
-  type Banco, emReais, esquecerVitrine, LIMITE_POR_IP, type LinhaDoResultado, type Pedido, type PedidoDeVisita, resumoDaVisita, sha256, type Sessao, tratar,
+  type Banco, emReais, esquecerVitrine, LIMITE_DE_EVENTOS_SEM_SESSAO_POR_HORA, LIMITE_DE_SESSOES_POR_HORA, LIMITE_POR_IP, type LinhaDoResultado, type Pedido, type PedidoDeVisita, resumoDaVisita, sha256, type Sessao, tratar,
 } from "./acoes.ts";
 
 const PESOS = { bolso: 30, localizacao: 20, formato: 20, tamanho: 15, gosto: 15 };
@@ -176,6 +176,20 @@ describe("sessão e token", () => {
     assert.equal((await chamar("sessao_criar", { perfil: "rico" })).status, 400);
     assert.equal((await chamar("sessao_criar", { origem: "<script>" })).status, 400);
     assert.equal((await chamar("sessao_criar", { origem: "x".repeat(61) })).status, 400);
+  });
+
+  it("segura o total de sessões por hora", async () => {
+    banco.contagem.set("hour|sessoes:todas", LIMITE_DE_SESSOES_POR_HORA);
+    const r = await chamar("sessao_criar", {});
+    assert.equal(r.status, 429);
+    assert.equal(banco.sessoes.size, 0);
+  });
+
+  it("passado o teto, evento sem sessão responde ok e não grava", async () => {
+    banco.contagem.set("hour|eventos:sem-sessao", LIMITE_DE_EVENTOS_SEM_SESSAO_POR_HORA);
+    const r = await chamar("evento", { nome: "entrada_vista" });
+    assert.equal(r.status, 200);
+    assert.equal(banco.eventos.length, 0);
   });
 
   it("recusa token ausente, malformado, desconhecido ou vencido", async () => {
