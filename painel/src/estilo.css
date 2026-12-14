@@ -1948,3 +1948,84 @@ body.sem-rolagem { overflow: hidden; }
 .seletor-etiquetas .seletor-etiqueta { flex: 0 1 auto; }
 .seletor-abrir { flex: 1 0 24px; }
 
+/* Janela larga: lista de inquilinos dos comunicados (tela quase inteira no
+   computador, tela inteira no celular) */
+.janela-larga { width: calc(100vw - 48px); max-width: 1600px; height: calc(100dvh - 48px); max-height: calc(100dvh - 48px); }
+.janela-larga .janela-corpo { height: 100%; display: flex; flex-direction: column; }
+.janela-larga .janela-cabeca { flex: none; }
+.lista-inquilinos { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.lista-inquilinos.com-envio { grid-template-columns: minmax(0, 1fr) 360px; }
+.lista-principal { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.quem-recebe { display: flex; flex-direction: column; gap: 6px; }
+.lista-principal .abas { flex: none; }
+.lista-principal .barra-busca { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lista-principal .barra-busca .busca { flex: 1 1 320px; max-width: none; margin: 0; }
+.lista-principal .barra-busca select { flex: 0 0 240px; }
+.lista-principal .tabela-caixa { flex: 1; min-height: 0; overflow: auto; }
+.tabela-inquilinos { width: 100%; }
+.tabela-inquilinos thead th { position: sticky; top: 0; z-index: 1; background: var(--painel); }
+.tabela-inquilinos th:nth-child(2), .tabela-inquilinos td:nth-child(2) { white-space: nowrap; }
+.tabela-inquilinos td[data-rotulo="WhatsApp"] { white-space: nowrap; }
+.tabela-inquilinos td.c-acoes { text-align: right; white-space: nowrap; }
+.envio-lado { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-left: 20px; border-left: 1px solid var(--linha); }
+.numeros-inquilino { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--painel-2); border-radius: var(--raio-p); }
+.numeros-inquilino .lista li { padding: 6px 0; border-bottom: 1px solid var(--linha); }
+.adicionar-numero { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adicionar-numero input { flex: 0 1 300px; min-width: 0; }
+@media (max-width: 1100px) {
+  .lista-inquilinos.com-envio { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .com-envio .lista-principal .tabela-caixa { flex: none; max-height: 60vh; }
+  .envio-lado { padding-left: 0; border-left: 0; overflow: visible; }
+}
+@media (max-width: 760px) {
+  .janela-larga { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .janela-larga .janela-corpo { height: auto; min-height: 100%; display: block; padding: 16px; }
+  .janela-larga .janela-cabeca { margin: -16px -16px 14px; }
+  .lista-inquilinos, .lista-inquilinos.com-envio { display: flex; flex-direction: column; gap: 16px; overflow: visible; }
+  .lista-principal .barra-busca .busca, .lista-principal .barra-busca select { flex: 1 1 100%; }
+  .lista-principal .tabela-caixa, .com-envio .lista-principal .tabela-caixa { max-height: none; overflow: visible; }
+  .tabela-inquilinos td.c-acoes { text-align: left; }
+  .tabela-inquilinos td.c-acoes .botao { width: 100%; }
+  .numeros-inquilino { padding: 10px; }
+  .tabela-inquilinos tr:has(+ tr.linha-numeros) { border-bottom: 0; border-radius: var(--raio) var(--raio) 0 0; }
+  .tabela-inquilinos tr.linha-numeros { margin-top: -10px; padding-top: 0; border-top: 0; border-radius: 0 0 var(--raio) var(--raio); }
+  .adicionar-numero input { flex: 1 1 100%; }
+}
+
+/* Comunicados: para quem vai, no cartão */
+.para-quem { width: auto; padding: 4px 10px; font-size: var(--tam-mini); border-radius: var(--raio-pilula); cursor: pointer; vertical-align: middle; }
+@media (max-width: 760px) { .para-quem { padding: 8px 10px; font-size: 16px; margin-top: 6px; } }
+
+/* Comunicados: botões do cartão do mesmo tamanho, a ação principal em cima */
+.cartao-comunicado .linha-titulo { align-items: flex-start; }
+.cartao-comunicado .info-comunicado { flex: 1; min-width: 0; }
+.acoes-comunicado { flex: 0 0 400px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.acoes-comunicado .botao { width: 100%; justify-content: center; text-align: center; white-space: normal; }
+.acoes-comunicado .principal { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .acoes-comunicado { flex-basis: 320px; } }
+@media (max-width: 760px) {
+  .cartao-comunicado .linha-titulo { flex-direction: column; align-items: stretch; }
+  .acoes-comunicado { flex: none; width: 100%; }
+  .acoes-comunicado .botao { min-height: var(--toque); }
+}
+
+/* Comunicados: janela "Quem recebeu" */
+.filtros-situacao { display: flex; flex-wrap: wrap; gap: 8px; }
+.filtros-situacao button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font: inherit; font-size: var(--tam-mini); color: var(--texto); background: var(--painel-2); border: 1px solid var(--linha); border-radius: var(--raio-pilula); cursor: pointer; }
+.filtros-situacao button b { font-variant-numeric: tabular-nums; }
+.filtros-situacao button[aria-pressed="true"] { border-color: var(--limao); background: var(--pronto-solido); color: var(--limao-texto); }
+.filtros-situacao .situacao-pendente b { color: var(--atencao); }
+.tabela-quem-recebeu { table-layout: auto; }
+.tabela-quem-recebeu td, .tabela-quem-recebeu td:nth-child(2) { white-space: normal; }
+.tabela-quem-recebeu td:first-child { min-width: 200px; width: 26%; }
+.tabela-quem-recebeu td.c-largo { min-width: 240px; }
+.tabela-quem-recebeu td[data-rotulo="WhatsApp"] { white-space: nowrap; }
+.tabela-quem-recebeu td[data-rotulo="Situação"] { min-width: 240px; }
+.tabela-quem-recebeu .erro-envio { white-space: normal; max-width: 280px; margin-top: 4px; }
+@media (max-width: 760px) {
+  .filtros-situacao button { flex: 1 1 calc(50% - 4px); justify-content: space-between; min-height: var(--toque); }
+  .tabela-quem-recebeu td, .tabela-quem-recebeu td:first-child, .tabela-quem-recebeu td.c-largo, .tabela-quem-recebeu td[data-rotulo="Situação"] { grid-column: 1 / -1; min-width: 0; width: auto; }
+  .tabela-quem-recebeu td[data-rotulo="Situação"] { white-space: normal; }
+  .tabela-quem-recebeu td.c-acoes { flex-direction: column; align-items: stretch; }
+  .tabela-quem-recebeu .erro-envio { max-width: none; }
+}
