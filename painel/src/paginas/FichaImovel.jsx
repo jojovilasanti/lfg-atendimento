@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { BotaoFechar, Carregando, Erro, nomeTipo, OPERACAO, reais, Situacao, telefone, useCarregar } from "../comum.jsx";
+import { BotaoFechar, Carregando, dataHora, Erro, nomeTipo, OPERACAO, reais, Situacao, telefone, useCarregar } from "../comum.jsx";
 import { Janela, NOME_DA_ETAPA } from "../crm.jsx";
 import { baixarZip, compartilhar, podeBaixarSemMarca, podeCompartilhar, prepararFotos } from "../fotosDoImovel.js";
 import {
@@ -83,10 +83,91 @@ function BaixarFotos({ imovel, aoFechar }) {
   );
 }
 
+// Tirar do site sem depender do Univen: a lista fica à parte e a sincronização não
+// apaga. O imóvel continua no painel, nos portais e com a Thais.
+function TirarDoSite({ imovel, aoFechar, aoMudar }) {
+  const [motivo, setMotivo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+
+  async function confirmar(evento) {
+    evento.preventDefault();
+    setOcupado(true);
+    setErro(null);
+    try {
+      exigir(await supabase.rpc("tirar_imovel_do_site", { p_codigo: imovel.codigo, p_motivo: motivo }));
+      aoMudar();
+      aoFechar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Janela titulo={`Tirar do site · ${imovel.referencia}`} aoFechar={aoFechar} fecharBloqueado={ocupado}>
+      <form className="formulario" onSubmit={confirmar}>
+        <p style={{ margin: 0 }}>O imóvel some do site em até 1 minuto: página, buscas, destaques e mapa do site. Continua no painel, nos portais e com a Thais.</p>
+        <label className="campo">Motivo <small className="mudo">(opcional, só a equipe vê)</small>
+          <textarea rows={2} maxLength={300} placeholder="Ex.: já alugado, proprietário pediu, fotos ruins" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+        </label>
+        <Erro mensagem={erro} />
+        <div className="acoes-formulario">
+          <button type="button" className="botao secundario" disabled={ocupado} onClick={aoFechar}>Cancelar</button>
+          <button type="submit" className="botao" disabled={ocupado}>{ocupado ? "Tirando…" : "Tirar do site"}</button>
+        </div>
+      </form>
+    </Janela>
+  );
+}
+
+function NoSite({ imovel, fora, podeMexer, aoMudar }) {
+  const [tirando, setTirando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+  // Rascunho ou imóvel inativo já não aparece no site; só mostra o quadro se houver o que dizer.
+  if (!fora && !(podeMexer && imovel.ativo)) return null;
+
+  async function voltar() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      exigir(await supabase.rpc("voltar_imovel_ao_site", { p_codigo: imovel.codigo }));
+      aoMudar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="painel">
+      <h3>No site {fora && <span className="etiqueta alerta">Fora do site</span>}</h3>
+      {fora ? (
+        <p className="pequeno" style={{ margin: 0 }}>
+          Tirado em {dataHora(fora.tirado_em)}{fora.corretores?.nome ? ` por ${fora.corretores.nome}` : ""}.
+          {fora.motivo && <><br /><span className="mudo">Motivo: {fora.motivo}</span></>}
+        </p>
+      ) : (
+        <p className="pequeno mudo" style={{ margin: 0 }}>Aparece no site enquanto estiver disponível. Para esconder sem mexer no Univen ou no cadastro, tire daqui.</p>
+      )}
+      <Erro mensagem={erro} />
+      {podeMexer && (
+        fora
+          ? <button type="button" className="botao secundario" style={{ marginTop: 10 }} disabled={ocupado} onClick={voltar}>{ocupado ? "Voltando…" : "Voltar ao site"}</button>
+          : <button type="button" className="botao secundario" style={{ marginTop: 10 }} onClick={() => setTirando(true)}>Tirar do site</button>
+      )}
+      {tirando && <TirarDoSite imovel={imovel} aoFechar={() => setTirando(false)} aoMudar={aoMudar} />}
+    </div>
+  );
+}
+
 export default function FichaImovel({ codigo, voltar, abrir }) {
   const { eu, souGestor } = useSessao();
   const [copiado, setCopiado] = useState(false);
   const [baixando, setBaixando] = useState(false);
+  const [rodada, setRodada] = useState(0);
   const { dados, erro } = useCarregar(async () => {
     const imovel = exigir(await supabase.from("imoveis").select("*").eq("codigo", codigo).maybeSingle());
     if (!imovel) throw new Error("Imóvel não encontrado.");
@@ -96,13 +177,15 @@ export default function FichaImovel({ codigo, voltar, abrir }) {
     // Cliques no WhatsApp dos últimos 30 dias (o corretor só vê os dos imóveis dele).
     const desde = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const cliques = exigir(await supabase.from("cliques_whatsapp").select("id, origem, nome, telefone, criado_em").eq("imovel_codigo", codigo).gte("criado_em", desde).order("criado_em", { ascending: false }).limit(100));
-    return { imovel, interessados, cliques, proprietarios: vinculos.map((v) => v.proprietarios).filter(Boolean) };
-  }, [codigo]);
+    // Se a lista não puder ser lida, a ficha abre do mesmo jeito.
+    const { data: fora } = await supabase.from("imoveis_fora_do_site").select("motivo, tirado_em, corretores(nome)").eq("imovel_codigo", codigo).maybeSingle();
+    return { imovel, interessados, cliques, fora, proprietarios: vinculos.map((v) => v.proprietarios).filter(Boolean) };
+  }, [codigo, rodada]);
 
   if (erro && !dados) return <section className="vista"><button type="button" className="voltar" onClick={voltar}>← Imóveis</button><Erro mensagem={erro} /></section>;
   if (!dados) return <Carregando />;
 
-  const { imovel: i, interessados, cliques, proprietarios } = dados;
+  const { imovel: i, interessados, cliques, fora, proprietarios } = dados;
   const proprio = i.origem === "proprio";
   const podeEditar = proprio && (souGestor || ehMinhaCaptacao(i, eu));
   const { pendencias } = avaliarImovel(i);
@@ -154,18 +237,18 @@ export default function FichaImovel({ codigo, voltar, abrir }) {
       </div>
       <div className="cabeca-vista">
         <div>
-          <span className="rotulo">{i.referencia} · {proprio ? "cadastro próprio" : "vem do Univen"} · {NOME_DA_SITUACAO[i.situacao]}</span>
+          <span className="rotulo">{i.referencia} · {proprio ? "cadastro próprio" : "vem do Univen"} · {NOME_DA_SITUACAO[i.situacao]}{fora ? " · fora do site" : ""}</span>
           {/* Título longo do Univen vira a linha de baixo, para não tomar a tela. */}
           <h2 id="t-imovel">{i.titulo && i.titulo.length <= 80 ? i.titulo : `${nomeTipo(i.tipo)} em ${i.bairro}`}</h2>
           {i.titulo && i.titulo.length > 80 && <p className="titulo-longo">{i.titulo}</p>}
         </div>
         {/* Quem pode editar tem Editar em destaque; para os outros, a principal é copiar para o WhatsApp. */}
         <div className="acoes-cabeca acoes-ficha">
-          {i.ativo && i.situacao === "disponivel" && <BotaoCompartilhar imovel={i} />}
+          {i.ativo && i.situacao === "disponivel" && !fora && <BotaoCompartilhar imovel={i} />}
           {podeEditar && <button type="button" className="botao secundario" onClick={() => abrir(`${i.codigo}/editar`)}>Editar</button>}
           <button type="button" className="botao secundario" onClick={copiar}>{copiado ? "Copiado" : "Copiar texto"}</button>
           {i.fotos?.length > 0 && <button type="button" className="botao secundario" onClick={() => setBaixando(true)}>Baixar fotos</button>}
-          {i.link_site && i.situacao === "disponivel" && <a className="botao secundario" href={i.link_site} target="_blank" rel="noopener noreferrer">Ver no site</a>}
+          {i.link_site && i.situacao === "disponivel" && !fora && <a className="botao secundario" href={i.link_site} target="_blank" rel="noopener noreferrer">Ver no site</a>}
         </div>
       </div>
 
@@ -189,6 +272,7 @@ export default function FichaImovel({ codigo, voltar, abrir }) {
             <h3>Valores</h3>
             <dl className="pares">{valores.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd><b>{v}</b></dd></Fragment>)}</dl>
           </div>
+          <NoSite imovel={i} fora={fora} podeMexer={souGestor} aoMudar={() => setRodada((n) => n + 1)} />
           {(i.locacao || i.venda) && i.ativo && <VisitasDoImovel imovel={i} />}
           {souGestor && <NumerosDoCompartilhamento imovel={i} />}
           <div className="painel">
