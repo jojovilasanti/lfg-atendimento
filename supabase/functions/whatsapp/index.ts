@@ -6,6 +6,7 @@ import { confereChave } from "../_shared/acesso.ts";
 import { type MidiaDoCliente, receberMensagemDoCliente } from "../_shared/atendimento.ts";
 import { banco, exigir } from "../_shared/banco.ts";
 import { guardarMidia, transcreverAudio } from "../_shared/midia.ts";
+import { notificar } from "../_shared/notificacoes.ts";
 import { BOTAO_DA_OFERTA, type RespostaDaOferta, textoDaResposta } from "../_shared/rodizio.ts";
 import { variantesWhatsapp } from "../_shared/telefone.ts";
 import { assinaturaValida, enviarTexto, marcarComoLida } from "../_shared/whatsapp.ts";
@@ -30,7 +31,7 @@ type MensagemWhatsApp = {
   audio?: MidiaWhatsApp;
   video?: MidiaWhatsApp;
   document?: MidiaWhatsApp;
-  referral?: { headline?: string; body?: string; source_url?: string; source_type?: string; source_id?: string; media_type?: string };
+  referral?: { headline?: string; body?: string; source_url?: string; source_type?: string; source_id?: string; media_type?: string; ctwa_clid?: string };
   // Quando o cliente responde citando uma mensagem.
   context?: { id?: string; from?: string };
 };
@@ -149,6 +150,63 @@ async function campanhaRespondida(numero: string): Promise<string | null> {
   return achado.campanhas?.nome ?? "Disparo";
 }
 
+// Resposta de inquilino ou proprietário a um comunicado (função "comunicados"):
+// fica guardada no comunicado, ligada à pessoa e ao contrato. Não vira lead, não entra no
+// rodízio nem no Bolsão, e a Thais não responde. O gestor recebe um aviso.
+async function respostaDeComunicado(mensagem: MensagemWhatsApp, conteudo: { texto: string | null; tipo: string; midia?: MidiaDoCliente }): Promise<boolean> {
+  const destinatarioId = exigir(
+    await banco.rpc("resposta_de_comunicado", { p_telefones: variantesWhatsapp(mensagem.from), p_cita: mensagem.context?.id ?? null }),
+    "procurar comunicado",
+  ) as number | null;
+  if (!destinatarioId) return false;
+  marcarComoLida(mensagem.id).catch(() => {});
+  let texto = conteudo.texto;
+  let midiaCaminho: string | null = null;
+  let midiaTipo: string | null = null;
+  if (conteudo.midia) {
+    const guardada = await conteudo.midia.preparar().catch((erro) => {
+      console.error("Mídia da resposta ao comunicado não foi guardada", erro);
+      return null;
+    });
+    if (guardada) {
+      midiaCaminho = guardada.caminho;
+      midiaTipo = guardada.tipo;
+      if ("texto" in guardada && guardada.texto) texto = `[Áudio] ${guardada.texto}`;
+    }
+  }
+  const destinatario = exigir(
+    await banco.from("comunicado_destinatarios").select("comunicado_id, nome, grupo").eq("id", destinatarioId).single(),
+    "ler destinatário do comunicado",
+  ) as { comunicado_id: string; nome: string | null; grupo: string | null };
+  const proprietario = destinatario.grupo === "proprietario";
+  exigir(await banco.from("comunicado_respostas").insert({
+    comunicado_id: destinatario.comunicado_id, destinatario_id: destinatarioId, autor: "inquilino",
+    tipo: conteudo.tipo, conteudo: texto, midia_caminho: midiaCaminho, midia_tipo: midiaTipo, whatsapp_id: mensagem.id,
+  }), "guardar resposta ao comunicado");
+  await banco.from("comunicado_destinatarios").update({ status: "respondeu", atualizado_em: new Date().toISOString() }).eq("id", destinatarioId);
+  const gestores = ((await banco.from("corretores").select("id").eq("papel", "gestor").eq("ativo", true)).data ?? []) as { id: string }[];
+  await notificar(gestores.map((g) => g.id), {
+    titulo: proprietario ? "Proprietário respondeu ao comunicado" : "Inquilino respondeu ao comunicado",
+    texto: `${(destinatario.nome ?? (proprietario ? "Um proprietário" : "Um inquilino")).split(/\s+/)[0]} respondeu. Veja na tela Comunicados.`,
+    url: "/#comunicados",
+    tag: `comunicado-${destinatarioId}`,
+  }).catch(() => 0);
+  console.log("Resposta a comunicado guardada; não vira lead.");
+  return true;
+}
+
+// Código do clique no anúncio: é com ele que a Meta sabe qual anúncio trouxe um
+// lead qualificado (função conversoes). Se falhar, o atendimento segue igual.
+async function guardarCliqueDoAnuncio(whatsapp: string, codigo: string, anuncioId?: string) {
+  try {
+    exigir(await banco.from("anuncio_cliques").upsert({
+      whatsapp, ctwa_clid: codigo, anuncio_id: anuncioId ?? null, clicado_em: new Date().toISOString(),
+    }), "guardar clique do anúncio");
+  } catch (erro) {
+    console.warn("Clique do anúncio não foi guardado", erro);
+  }
+}
+
 async function tratarMensagem(mensagem: MensagemWhatsApp, nome: string | null) {
   const botao = mensagem.type === "button" ? mensagem.button?.payload?.match(BOTAO_DA_OFERTA) : null;
   if (botao) return responderOferta(mensagem, botao[1] === "assumir", botao[2]);
@@ -162,11 +220,18 @@ async function tratarMensagem(mensagem: MensagemWhatsApp, nome: string | null) {
   const conteudo = lerConteudo(mensagem);
   if (!conteudo || (!conteudo.texto?.trim() && !conteudo.midia)) return;
 
+  // Inquilino respondendo a um comunicado: não passa pela Thais.
+  if (!mensagem.referral && await respostaDeComunicado(mensagem, conteudo).catch((erro) => {
+    console.error("Falha ao conferir resposta de comunicado", erro);
+    return false;
+  })) return;
+
   marcarComoLida(mensagem.id).catch((erro) => console.warn("Não marcou como lida", erro));
 
   const disparo = mensagem.referral ? null : await campanhaRespondida(mensagem.from).catch(() => null);
   // Clique em anúncio "Enviar mensagem" da Meta traz o anúncio de origem.
   const anuncio = mensagem.referral;
+  if (anuncio?.ctwa_clid) await guardarCliqueDoAnuncio(mensagem.from, anuncio.ctwa_clid, anuncio.source_id);
   await receberMensagemDoCliente({
     whatsapp: mensagem.from,
     nome,
@@ -194,7 +259,7 @@ async function atualizarEntrega(status: { id: string; status: string; errors?: {
   // Disparos: enviado → entregue → lido; falhou guarda o motivo. Quem já
   // respondeu ou saiu da lista não volta atrás.
   const doDisparo = ({ sent: "enviado", delivered: "entregue", read: "lido", failed: "falhou" } as Record<string, string>)[status.status];
-  const [mensagem, aviso, disparo] = await Promise.all([
+  const [mensagem, aviso, disparo, comunicado] = await Promise.all([
     banco.from("mensagens").update({ status_entrega: situacao }).eq("whatsapp_id", status.id),
     banco.from("atribuicoes").update({ aviso_status: situacao }).eq("aviso_whatsapp_id", status.id),
     doDisparo
@@ -202,8 +267,14 @@ async function atualizarEntrega(status: { id: string; status: string; errors?: {
         .update({ status: doDisparo, atualizado_em: new Date().toISOString(), ...(doDisparo === "falhou" ? { erro: situacao.slice(0, 300) } : {}) })
         .eq("whatsapp_id", status.id).not("status", "in", "(respondeu,descadastrado)")
       : Promise.resolve({ error: null }),
+    // Comunicado aos inquilinos: a mesma sequência; quem respondeu não volta atrás.
+    doDisparo
+      ? banco.from("comunicado_destinatarios")
+        .update({ status: doDisparo, atualizado_em: new Date().toISOString(), ...(doDisparo === "falhou" ? { erro: situacao.slice(0, 300) } : {}) })
+        .eq("whatsapp_id", status.id).neq("status", "respondeu")
+      : Promise.resolve({ error: null }),
   ]);
-  for (const { error } of [mensagem, aviso, disparo]) if (error) console.warn("Não atualizou a entrega", error.message);
+  for (const { error } of [mensagem, aviso, disparo, comunicado]) if (error) console.warn("Não atualizou a entrega", error.message);
 }
 
 async function processarAviso(aviso: Record<string, unknown>) {
