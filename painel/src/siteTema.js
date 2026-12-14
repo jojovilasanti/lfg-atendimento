@@ -249,6 +249,18 @@ function cartaoDoEmpreendimento(emp) {
 <div class="emp-corpo"><h3 class="emp-nome"><a href="#">${esc(emp.nome)}</a></h3><p class="emp-local">${esc(local)}</p>${area ? `<p class="emp-dado">${ICONE_AREA}<span>${esc(area)}</span></p>` : ""}${quartos ? `<p class="emp-dado">${ICONE_QUARTOS}<span>${esc(quartos)}</span></p>` : ""}<span class="emp-ver-mais">VER MAIS</span></div></article>`;
 }
 
+// Barrinha de comunicado abaixo do banner, igual à do site (faixa_de_aviso no gerar.py).
+function faixaDeAviso(config) {
+  const aviso = config.aviso ?? {};
+  const texto = String(aviso.texto ?? "").replace(/\s+/g, " ").trim().slice(0, 220);
+  if (!texto) return "";
+  const ate = String(aviso.ate ?? "");
+  const hoje = new Date().toLocaleDateString("sv-SE");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ate) && ate < hoje) return "";
+  const titulo = String(aviso.titulo ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return `<section class="faixa-aviso" role="note" aria-label="Comunicado"><div class="largura faixa-aviso-linha"><svg class="icone faixa-aviso-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><p>${titulo ? `<strong class="faixa-aviso-titulo">${esc(titulo)}</strong>` : ""}<span>${esc(texto)}</span></p></div></section>`;
+}
+
 function faixaDeBairros(config) {
   const bairros = (config.bairros_destaque ?? []).filter((b) => String(b).trim()).slice(0, 12);
   if (!bairros.length) return "";
@@ -305,7 +317,7 @@ export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = [], emp
 
   const chamada = abertura.busca
     ? `<form class="procura" onsubmit="return false"><fieldset class="procura-abas"><label><input type="radio" name="f" checked><span class="procura-aba">Comprar</span></label><label><input type="radio" name="f"><span class="procura-aba">Alugar</span></label><a class="procura-aba" href="#">Lançamentos</a></fieldset>
-<div class="procura-campos"><label class="procura-campo"><span>Bairro</span><select><option>Todos os bairros</option></select></label><label class="procura-campo"><span>Tipo</span><select><option>Todos os tipos</option></select></label><label class="procura-campo"><span>Até</span><select><option>Qualquer valor</option></select></label><button class="botao procura-botao" type="button">${esc(botao("busca"))}</button></div></form>`
+<div class="procura-campos"><div class="procura-campo procura-bairros"><span>Bairros</span><div class="seletor-bairros"><div class="seletor-campo"><span class="seletor-etiquetas"></span><button class="seletor-abrir" type="button"><span>Todos os bairros</span><svg class="seletor-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div></div><label class="procura-campo"><span>Tipo</span><select><option>Todos os tipos</option></select></label><label class="procura-campo"><span>Até</span><select><option>Qualquer valor</option></select></label><button class="botao procura-botao" type="button">${esc(botao("busca"))}</button></div></form>`
     : '<p class="abertura-botoes"><a class="botao" href="#">Imóveis para comprar</a> <a class="botao claro" href="#">Imóveis para alugar</a></p>';
 
   const secoes = secoesDaInicial(config).filter((s) => s.visivel !== false).map((s) => {
@@ -339,12 +351,12 @@ export function montarPrevia(config, imoveis, enderecoDoEstilo, equipe = [], emp
   if (natal) flutuantes = flutuantes.replace('<span class="zap-balao">', `${GORRO_DE_NATAL}<span class="zap-balao">`);
   // Topo transparente sobre a foto: com a logo da LFG, a versão branca.
   const logo = config.logo_url || `${enderecoDoEstilo}/logo-lfg-branca.png`;
-  const capa = `<section class="capa${abertura.centro ? " centro" : ""}" style="--capa-cor: ${cr}, ${cg}, ${cb}; --capa-forca: ${(abertura.escurecer / 100).toFixed(2)}">${fundo ? `<img class="capa-foto" src="${esc(fundo)}" alt="">` : ""}<div class="largura capa-miolo"><p class="capa-selo">${esc(selo)}</p><h1>${esc(config.titulo)}</h1>${config.subtitulo ? `<p class="capa-sub">${esc(config.subtitulo)}</p>` : ""}${chamada}</div></section>`;
+  const capa = `<section class="capa${abertura.centro ? " centro" : ""}" style="--capa-cor: ${cr}, ${cg}, ${cb}; --capa-forca: ${(abertura.escurecer / 100).toFixed(2)}">${fundo ? `<div class="capa-fundo"><img class="capa-foto" src="${esc(fundo)}" alt=""></div>` : ""}<div class="largura capa-miolo"><p class="capa-selo">${esc(selo)}</p><h1>${esc(config.titulo)}</h1>${config.subtitulo ? `<p class="capa-sub">${esc(config.subtitulo)}</p>` : ""}${chamada}</div></section>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${esc(fontes)}"><link rel="stylesheet" href="${esc(enderecoDoEstilo)}/estilo.css?previa=${MARCA_DA_PREVIA}">${natal ? `<link rel="stylesheet" href="${esc(enderecoDoEstilo)}/tema-natal.css?previa=${MARCA_DA_PREVIA}">` : ""}<style>${css} html { scroll-behavior: auto; } .topo.sobre-capa { position: absolute; } .capa-foto { animation: none; }</style></head>
 <body><header class="topo${config.logo_url ? "" : " sobre-capa"}"><div class="largura topo-linha"><a class="marca" href="#"><img src="${esc(logo)}" alt="${esc(config.nome)}" height="40">${natal ? GORRO_DE_NATAL.replace('class="natal-gorro"', 'class="natal-gorro natal-gorro-logo"') : ""}</a>
 <nav class="menu-principal"><a href="#">Comprar</a><a href="#">Alugar</a><a href="#">Sobre</a><a href="#">Contato</a></nav><a class="botao topo-botao" href="#">${esc(botao("topo"))}</a><button class="menu-botao" type="button"><span class="menu-risco" aria-hidden="true"></span></button></div>${natal ? luzesDeNatal(20) : ""}</header>
-<main>${capa}${faixaDeBairros(config)}
+<main>${capa}${faixaDeAviso(config)}${faixaDeBairros(config)}
 ${secoes.join("\n")}</main>
 ${rodapeNovo}${flutuantes}</body></html>`;
 }
