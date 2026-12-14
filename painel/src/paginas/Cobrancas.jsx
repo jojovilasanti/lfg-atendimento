@@ -720,7 +720,7 @@ function BaixarCobranca({ cobranca: k, aoFechar }) {
               {Number(calculo.desconto) > 0 && <label className="campo">Desconto de pontualidade<input value={reais(calculo.desconto)} disabled /></label>}
             </div>
             <p style={{ margin: 0 }}>Total recebido: <b>{reais(total)}</b></p>
-            <p className="mudo pequeno" style={{ margin: 0 }}>Multa e juros calculados pelas regras do contrato; dá para alterar antes de confirmar, com o motivo.</p>
+            <p className="mudo pequeno" style={{ margin: 0 }}>Multa e juros calculados pelas regras do contrato; dá para alterar antes de confirmar, com o motivo. Pagamento parcial não é aceito: a baixa é sempre do total.</p>
             {ajustado && (
               <label className="campo">Motivo da alteração
                 <input required minLength={5} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: multa perdoada pelo gestor" />
