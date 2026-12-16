@@ -409,7 +409,7 @@ td .forte { font-weight: 700; }
 /* Lista, ficha e cadastro de imóveis */
 .acoes-cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .filtros-lista-imoveis { display: flex; flex-direction: column; gap: 12px; }
-.grade-filtros-imoveis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr) auto; gap: 12px; align-items: end; }
+.grade-filtros-imoveis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: end; }
 .grade-filtros-imoveis.mais { grid-template-columns: repeat(3, minmax(0, 220px)); }
 .exportar { margin-left: auto; }
 .tabela-imoveis th, .tabela-imoveis td { padding: 10px 8px; }
@@ -687,7 +687,8 @@ li.dono { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; b
   .fim-conversa { scroll-margin-bottom: calc(var(--altura-menu) + 96px); }
 
   .grade-filtros-imoveis, .grade-filtros-imoveis.mais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grade-filtros-imoveis > .campo:nth-child(4) { grid-column: 1 / -1; order: -1; }
+  .grade-filtros-imoveis > .campo:nth-child(5) { grid-column: 1 / -1; order: -2; }
+  .grade-filtros-imoveis > .campo-bairros { grid-column: 1 / -1; order: -1; }
   .grade-filtros-imoveis.mais > .campo:nth-child(3) { grid-column: 1 / -1; }
   .exportar { margin-left: 0; }
   .cartao-imovel .qualidade { width: 100%; }
@@ -1889,4 +1890,142 @@ button.indicador { text-align: left; font: inherit; color: inherit; cursor: poin
 @media (max-width: 760px) {
   .lista-feriados li { grid-template-columns: auto minmax(0, 1fr); }
   .acoes-feriado { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* Seletor de vários bairros (Imóveis). Aplica na hora; no celular abre de baixo para cima. */
+.filtros-lista-imoveis:has(.seletor-bairros.aberto) { position: relative; z-index: 6; }
+.seletor-bairros { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.seletor-rotulo { font-size: var(--tam-pequeno); font-weight: var(--peso-titulo); color: var(--texto); }
+.seletor-campo { position: relative; display: flex; align-items: center; gap: 6px; min-height: var(--toque); min-width: 0; padding: 0 6px 0 8px; background: var(--campo-fundo); border: 1px solid var(--linha-forte); border-radius: var(--raio-p); transition: border-color var(--rapido), box-shadow var(--rapido); }
+.seletor-bairros.aberto .seletor-campo, .seletor-campo:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--hover); }
+.seletor-etiquetas { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; position: relative; z-index: 1; }
+.seletor-abrir { all: unset; box-sizing: border-box; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: calc(var(--toque) - 2px); min-width: 0; padding: 0 6px; color: var(--texto); font-size: 16px; font-weight: var(--peso-texto); cursor: pointer; }
+.seletor-abrir::before { content: ""; position: absolute; inset: 0; }
+.seletor-abrir > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seletor-abrir svg { flex: none; color: var(--texto-2); transition: transform var(--rapido) var(--curva); }
+.seletor-bairros.aberto .seletor-abrir svg { transform: rotate(180deg); }
+.seletor-abrir:focus-visible { outline: none; }
+.seletor-etiqueta { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; padding: 3px 4px 3px 10px; border-radius: var(--raio-pilula); background: var(--painel-2); border: 1px solid var(--linha); color: var(--texto-forte); font-size: var(--tam-mini); font-weight: var(--peso-forte); white-space: nowrap; }
+.seletor-etiqueta > span { overflow: hidden; text-overflow: ellipsis; }
+.seletor-etiqueta button { all: unset; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 16px; line-height: 1; color: var(--texto-2); cursor: pointer; }
+.seletor-etiqueta button:hover, .seletor-etiqueta button:focus-visible { background: var(--hover); color: var(--texto-forte); }
+.seletor-mais { flex: none; padding: 3px 8px; border-radius: var(--raio-pilula); background: var(--azul); color: #fff; font-size: var(--tam-mini); font-weight: var(--peso-titulo); }
+.seletor-painel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; display: flex; flex-direction: column; width: max(100%, 340px); max-height: min(460px, 70vh); background: var(--painel); border: 1px solid var(--linha-forte); border-radius: var(--raio); box-shadow: var(--sombra-2); overflow: hidden; }
+.seletor-cabeca { display: none; }
+.seletor-pesquisa { margin: 10px 10px 4px; width: auto; }
+.seletor-escolhidos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; }
+.seletor-limpar { all: unset; cursor: pointer; color: var(--link); font-size: var(--tam-mini); font-weight: var(--peso-titulo); text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; }
+.seletor-lista { flex: 1; list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--linha); }
+.seletor-lista label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; color: var(--texto); font-size: 15px; font-weight: var(--peso-forte); cursor: pointer; }
+.seletor-lista label:hover { background: var(--hover); }
+.seletor-lista label > span { flex: 1; min-width: 0; }
+.seletor-lista input[type="checkbox"] { margin: 0; width: 20px; height: 20px; }
+.seletor-lista small { color: var(--texto-3); font-family: var(--fonte-dado); font-size: var(--tam-mini); }
+.seletor-nada { padding: 16px; color: var(--texto-2); text-align: center; }
+.seletor-rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--linha); background: var(--painel-2); }
+.seletor-rodape .link-botao[disabled] { opacity: 0.45; cursor: default; }
+.seletor-fundo { position: fixed; inset: 0; z-index: 50; background: rgba(0, 10, 18, 0.55); animation: busca-aparece 140ms var(--curva); }
+.seletor-painel.gaveta { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 51; width: auto; max-height: 86dvh; border-radius: 22px 22px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: seletor-sobe 220ms var(--curva); }
+.seletor-painel.gaveta .seletor-cabeca { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 18px; font-family: var(--fonte-titulo); font-size: var(--tam-subtitulo); color: var(--titulo); }
+.seletor-painel.gaveta .seletor-pesquisa { margin: 8px 14px 4px; }
+.seletor-painel.gaveta .seletor-escolhidos { padding: 6px 16px; }
+.seletor-painel.gaveta .seletor-lista label { min-height: 54px; padding: 8px 18px; font-size: 17px; }
+.seletor-painel.gaveta .seletor-lista input[type="checkbox"] { width: 24px; height: 24px; }
+.seletor-painel.gaveta .seletor-rodape { padding: 12px 16px; }
+.seletor-painel.gaveta .seletor-aplicar { flex: 1; min-height: 52px; }
+body.sem-rolagem { overflow: hidden; }
+@keyframes seletor-sobe { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .seletor-painel.gaveta, .seletor-fundo { animation: none; } }
+
+/* Bairros com nomes diferentes (gestor) */
+.bairros-eq-titulo { margin: 18px 0 8px; font-size: var(--tam-base); }
+.bairros-eq-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bairros-eq-lista li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--painel-2); border-radius: var(--raio-p); }
+.bairros-eq-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+@media (max-width: 760px) { .bairros-eq-form { grid-template-columns: minmax(0, 1fr); } }
+.bairros-eq-lista li > span { flex: 1; min-width: 0; }
+.seletor-etiquetas { max-width: calc(100% - 30px); }
+.seletor-etiquetas .seletor-etiqueta { flex: 0 1 auto; }
+.seletor-abrir { flex: 1 0 24px; }
+
+/* Janela larga: lista de inquilinos dos comunicados (tela quase inteira no
+   computador, tela inteira no celular) */
+.janela-larga { width: calc(100vw - 48px); max-width: 1600px; height: calc(100dvh - 48px); max-height: calc(100dvh - 48px); }
+.janela-larga .janela-corpo { height: 100%; display: flex; flex-direction: column; }
+.janela-larga .janela-cabeca { flex: none; }
+.lista-inquilinos { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.lista-inquilinos.com-envio { grid-template-columns: minmax(0, 1fr) 360px; }
+.lista-principal { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.quem-recebe { display: flex; flex-direction: column; gap: 6px; }
+.lista-principal .abas { flex: none; }
+.lista-principal .barra-busca { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lista-principal .barra-busca .busca { flex: 1 1 320px; max-width: none; margin: 0; }
+.lista-principal .barra-busca select { flex: 0 0 240px; }
+.lista-principal .tabela-caixa { flex: 1; min-height: 0; overflow: auto; }
+.tabela-inquilinos { width: 100%; }
+.tabela-inquilinos thead th { position: sticky; top: 0; z-index: 1; background: var(--painel); }
+.tabela-inquilinos th:nth-child(2), .tabela-inquilinos td:nth-child(2) { white-space: nowrap; }
+.tabela-inquilinos td[data-rotulo="WhatsApp"] { white-space: nowrap; }
+.tabela-inquilinos td.c-acoes { text-align: right; white-space: nowrap; }
+.envio-lado { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-left: 20px; border-left: 1px solid var(--linha); }
+.numeros-inquilino { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--painel-2); border-radius: var(--raio-p); }
+.numeros-inquilino .lista li { padding: 6px 0; border-bottom: 1px solid var(--linha); }
+.adicionar-numero { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adicionar-numero input { flex: 0 1 300px; min-width: 0; }
+@media (max-width: 1100px) {
+  .lista-inquilinos.com-envio { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .com-envio .lista-principal .tabela-caixa { flex: none; max-height: 60vh; }
+  .envio-lado { padding-left: 0; border-left: 0; overflow: visible; }
+}
+@media (max-width: 760px) {
+  .janela-larga { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .janela-larga .janela-corpo { height: auto; min-height: 100%; display: block; padding: 16px; }
+  .janela-larga .janela-cabeca { margin: -16px -16px 14px; }
+  .lista-inquilinos, .lista-inquilinos.com-envio { display: flex; flex-direction: column; gap: 16px; overflow: visible; }
+  .lista-principal .barra-busca .busca, .lista-principal .barra-busca select { flex: 1 1 100%; }
+  .lista-principal .tabela-caixa, .com-envio .lista-principal .tabela-caixa { max-height: none; overflow: visible; }
+  .tabela-inquilinos td.c-acoes { text-align: left; }
+  .tabela-inquilinos td.c-acoes .botao { width: 100%; }
+  .numeros-inquilino { padding: 10px; }
+  .tabela-inquilinos tr:has(+ tr.linha-numeros) { border-bottom: 0; border-radius: var(--raio) var(--raio) 0 0; }
+  .tabela-inquilinos tr.linha-numeros { margin-top: -10px; padding-top: 0; border-top: 0; border-radius: 0 0 var(--raio) var(--raio); }
+  .adicionar-numero input { flex: 1 1 100%; }
+}
+
+/* Comunicados: para quem vai, no cartão */
+.para-quem { width: auto; padding: 4px 10px; font-size: var(--tam-mini); border-radius: var(--raio-pilula); cursor: pointer; vertical-align: middle; }
+@media (max-width: 760px) { .para-quem { padding: 8px 10px; font-size: 16px; margin-top: 6px; } }
+
+/* Comunicados: botões do cartão do mesmo tamanho, a ação principal em cima */
+.cartao-comunicado .linha-titulo { align-items: flex-start; }
+.cartao-comunicado .info-comunicado { flex: 1; min-width: 0; }
+.acoes-comunicado { flex: 0 0 400px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.acoes-comunicado .botao { width: 100%; justify-content: center; text-align: center; white-space: normal; }
+.acoes-comunicado .principal { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .acoes-comunicado { flex-basis: 320px; } }
+@media (max-width: 760px) {
+  .cartao-comunicado .linha-titulo { flex-direction: column; align-items: stretch; }
+  .acoes-comunicado { flex: none; width: 100%; }
+  .acoes-comunicado .botao { min-height: var(--toque); }
+}
+
+/* Comunicados: janela "Quem recebeu" */
+.filtros-situacao { display: flex; flex-wrap: wrap; gap: 8px; }
+.filtros-situacao button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font: inherit; font-size: var(--tam-mini); color: var(--texto); background: var(--painel-2); border: 1px solid var(--linha); border-radius: var(--raio-pilula); cursor: pointer; }
+.filtros-situacao button b { font-variant-numeric: tabular-nums; }
+.filtros-situacao button[aria-pressed="true"] { border-color: var(--limao); background: var(--pronto-solido); color: var(--limao-texto); }
+.filtros-situacao .situacao-pendente b { color: var(--atencao); }
+.tabela-quem-recebeu { table-layout: auto; }
+.tabela-quem-recebeu td, .tabela-quem-recebeu td:nth-child(2) { white-space: normal; }
+.tabela-quem-recebeu td:first-child { min-width: 200px; width: 26%; }
+.tabela-quem-recebeu td.c-largo { min-width: 240px; }
+.tabela-quem-recebeu td[data-rotulo="WhatsApp"] { white-space: nowrap; }
+.tabela-quem-recebeu td[data-rotulo="Situação"] { min-width: 240px; }
+.tabela-quem-recebeu .erro-envio { white-space: normal; max-width: 280px; margin-top: 4px; }
+@media (max-width: 760px) {
+  .filtros-situacao button { flex: 1 1 calc(50% - 4px); justify-content: space-between; min-height: var(--toque); }
+  .tabela-quem-recebeu td, .tabela-quem-recebeu td:first-child, .tabela-quem-recebeu td.c-largo, .tabela-quem-recebeu td[data-rotulo="Situação"] { grid-column: 1 / -1; min-width: 0; width: auto; }
+  .tabela-quem-recebeu td[data-rotulo="Situação"] { white-space: normal; }
+  .tabela-quem-recebeu td.c-acoes { flex-direction: column; align-items: stretch; }
+  .tabela-quem-recebeu .erro-envio { max-width: none; }
 }

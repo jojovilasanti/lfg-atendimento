@@ -107,7 +107,7 @@ const SITUACAO = {
   encerrado: ["Encerrado", "pendente"],
 };
 export const TIPOS = ["CASA", "APARTAMENTO", "TERRENO", "CHACARA", "COMERCIAL", "BARRACAO", "GALPAO"];
-const NOMES_DOS_TIPOS = { CHACARA: "Chácara", BARRACAO: "Barracão", GALPAO: "Galpão", SALAO: "Salão", "TWO STORY HOUSE": "Sobrado", PONTO: "Ponto comercial", AREA: "Área" };
+const NOMES_DOS_TIPOS = { CHACARA: "Chácara", BARRACAO: "Barracão", GALPAO: "Galpão", SALAO: "Salão", "TWO STORY HOUSE": "Sobrado", "STUDIO OR KITCHENETTE": "Studio/Kitnet", PONTO: "Ponto comercial", AREA: "Área" };
 export const nomeTipo = (t) => (t ? NOMES_DOS_TIPOS[t] ?? t.charAt(0) + t.slice(1).toLowerCase() : "");
 export const OPERACAO = { compra: "Compra", locacao: "Aluguel", administrativo: "Administrativo", outro: "Outro" };
 

@@ -1,0 +1,49 @@
+/* Natal do Match: tudo o que muda quando o tema está ligado (../tema.jsx).
+   Sem este arquivo, o layout normal fica inteiro. Só transform e opacity animam. */
+
+:root {
+  --natal-dourado: #e0b04a;
+}
+
+/* Fio de luzinhas: acende da esquerda para a direita e depois pisca devagar. */
+.n-luzes { position: absolute; left: 0; right: 0; top: 100%; z-index: 2; height: 20px; pointer-events: none; color: rgba(255, 255, 255, 0.5); }
+.n-luzes svg { position: absolute; left: 0; top: 0; width: 100%; height: 10px; }
+.n-luzes span { position: absolute; inset: 0; animation: n-pisca 3.6s ease-in-out infinite; }
+.n-luzes i { position: absolute; top: 6px; width: 6px; height: 9px; margin-left: -3px; border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%; background: var(--luz); box-shadow: 0 0 6px 1px var(--luz); animation: n-acende 0.4s ease-out backwards; }
+.n-luzes i::before { content: ""; position: absolute; left: 1px; top: -2px; width: 4px; height: 3px; border-radius: 1px; background: #5b7688; }
+@keyframes n-acende { from { opacity: 0.15; transform: scale(0.6); } }
+@keyframes n-pisca { 50% { opacity: 0.4; } }
+
+/* Neve: atrás de textos, cartões e botões. */
+.n-neve { position: absolute; left: 0; top: 0; z-index: 0; width: 100%; pointer-events: none; animation: n-surge 1.2s ease-out; }
+@keyframes n-surge { from { opacity: 0; } }
+
+/* Gorrinho na logo. Parado de propósito: animado, o Chrome desenha uma faixa solta sob as luzinhas. */
+.n-gorro { position: absolute; top: -11px; left: -8px; width: 29px; height: auto; pointer-events: none; transform: rotate(-30deg); }
+.m-d-nav .n-gorro { top: -14px; left: -9px; width: 36px; }
+
+/* A vila ganha neve nos telhados e pinheiros. */
+[data-tema="natal"] .v-natal { display: inline; animation: n-surge 0.8s ease-out; }
+[data-tema="natal"] .m-curtir > .m-vila, [data-tema="natal"] .m-celebra > .m-vila, [data-tema="natal"] .m-visita--pronto > .m-vila { --v-chao: #ffffff; }
+[data-tema="natal"] .m-visita--pronto > .m-rodape, [data-tema="natal"] .m-visita--pronto > .m-rodape a { color: var(--match-navy); }
+@media (min-width: 960px) { [data-tema="natal"] .m-dupla__lado > .m-vila { --v-chao: #ffffff; } }
+
+/* Progresso da prova: cada resposta acende uma luzinha do fio. */
+[data-tema="natal"] .m-progresso { height: 36px; gap: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 16' preserveAspectRatio='none'%3E%3Cpath d='M0 3Q20 23 40 3' fill='none' stroke='%235b7688' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 10% 16px repeat-x; }
+[data-tema="natal"] .m-progresso span { position: relative; justify-self: center; align-self: start; width: 10px; height: 14px; margin-top: 13px; border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%; background: var(--progresso-apagado, #c3d3de); }
+[data-tema="natal"] .m-progresso span::before { content: ""; position: absolute; left: 3px; top: -3px; width: 4px; height: 4px; border-radius: 1px; background: #5b7688; }
+[data-tema="natal"] .m-progresso .m-progresso--feito,
+[data-tema="natal"] .m-progresso .m-progresso--agora { background: var(--luz); box-shadow: 0 0 7px 1px var(--luz); }
+[data-tema="natal"] .m-progresso span:nth-child(3n + 1) { --luz: #94bf0b; }
+[data-tema="natal"] .m-progresso span:nth-child(3n + 2) { --luz: #e0b04a; }
+[data-tema="natal"] .m-progresso span:nth-child(3n) { --luz: #2f9bd6; }
+[data-tema="natal"] .m-progresso .m-progresso--agora { transform: scale(1.35); transform-origin: 50% 0; animation: n-acende-agora 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes n-acende-agora { from { opacity: 0.2; transform: scale(0.8); } }
+
+/* Comemoração e estrela: dourado no lugar do verde. */
+[data-tema="natal"] .m-brilhos i { background: var(--natal-dourado); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); border-radius: 0; }
+[data-tema="natal"] .m-brilhos i:nth-child(3n) { background: #ffffff; }
+[data-tema="natal"] .m-nota-grande__ponta i { width: 44px; height: 44px; margin: -15px 0 0 -22px; border-radius: 0; background: var(--natal-dourado); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); box-shadow: none; }
+[data-tema="natal"] .m-gesto--amei { background: var(--natal-dourado); }
+[data-tema="natal"] .m-carregando__pontos i:nth-child(2) { background: var(--natal-dourado); }
+[data-tema="natal"] .m-carregando__pontos i:nth-child(3) { background: #7cc8f0; }

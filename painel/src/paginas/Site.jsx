@@ -7,6 +7,7 @@ import {
 } from "../siteTema.js";
 import { exigir, mensagemDeErro, supabase } from "../supabase.js";
 import BannersDoSite from "./BannersDoSite.jsx";
+import MatchDoSite from "./MatchDoSite.jsx";
 
 const ABAS = [
   ["aparencia", "Aparência"],
@@ -16,6 +17,7 @@ const ABAS = [
   ["textos", "Textos e botões"],
   ["contatos", "Dados e contatos"],
   ["publicacao", "Publicação"],
+  ["match", "Match"],
 ];
 const LIMITE_IMAGEM = 5 * 1024 * 1024;
 const LIMITE_BAIRROS = 12;
@@ -47,7 +49,29 @@ function camposDoSite(valor) {
     frase_bairros: valor.frase_bairros ?? "",
     tema_sazonal: TEMAS_SAZONAIS.some(([id]) => id === valor.tema_sazonal) ? valor.tema_sazonal : "",
     tema_ate: /^\d{4}-\d{2}-\d{2}$/.test(valor.tema_ate ?? "") ? valor.tema_ate : "",
+    aviso: { titulo: valor.aviso?.titulo ?? "", texto: valor.aviso?.texto ?? "", ate: valor.aviso?.ate ?? "" },
   };
+}
+
+// Barrinha de comunicado logo abaixo do banner (férias coletivas, feriado...).
+function AvisoDoSite({ aviso, aoMudar }) {
+  const mudar = (campo) => (e) => aoMudar({ ...aviso, [campo]: e.target.value });
+  return (
+    <>
+      <h3 style={{ margin: 0 }}>Aviso abaixo do banner</h3>
+      <p className="mudo pequeno" style={{ margin: 0 }}>Uma faixa logo embaixo do banner da página inicial. Sem texto, a faixa não aparece.</p>
+      <label className="campo">Título (opcional)
+        <input maxLength={60} placeholder="Ex.: Férias coletivas" value={aviso.titulo} onChange={mudar("titulo")} />
+      </label>
+      <label className="campo">Texto do aviso
+        <textarea rows={2} maxLength={220} placeholder="Ex.: Estaremos fechados de 19/12 a 03/01. Voltamos em 04/01." value={aviso.texto} onChange={mudar("texto")} />
+      </label>
+      <label className="campo">Mostrar até
+        <input type="date" value={aviso.ate} onChange={mudar("ate")} />
+        <span className="mudo pequeno">Depois deste dia a faixa sai sozinha. Em branco, fica até você apagar o texto.</span>
+      </label>
+    </>
+  );
 }
 
 // Temas de época que o site sabe mostrar (vps/site/tema-<id>.js e .css).
@@ -111,6 +135,11 @@ function siteDosCampos(campos) {
     frase_bairros: String(campos.frase_bairros ?? "").trim(),
     tema_sazonal: campos.tema_sazonal || "",
     tema_ate: campos.tema_sazonal && /^\d{4}-\d{2}-\d{2}$/.test(campos.tema_ate ?? "") ? campos.tema_ate : "",
+    aviso: {
+      titulo: String(campos.aviso.titulo ?? "").trim(),
+      texto: String(campos.aviso.texto ?? "").replace(/\s+/g, " ").trim(),
+      ate: /^\d{4}-\d{2}-\d{2}$/.test(campos.aviso.ate ?? "") ? campos.aviso.ate : "",
+    },
   };
 }
 
@@ -454,6 +483,7 @@ export default function Site() {
 
           {aba === "inicial" && (
             <div className="painel formulario">
+              <AvisoDoSite aviso={campos.aviso} aoMudar={definir("aviso")} />
               <BairrosEmDestaque
                 frase={campos.frase_bairros}
                 bairros={campos.bairros_destaque}
@@ -596,8 +626,9 @@ export default function Site() {
           )}
 
           {aba === "banners" && <BannersDoSite whatsapp={campos.whatsapp} />}
+          {aba === "match" && <MatchDoSite />}
 
-          {aba !== "banners" && <>
+          {aba !== "banners" && aba !== "match" && <>
           <Erro mensagem={erro} />
           {aviso && <p className="aviso-ok" role="status" style={{ margin: 0 }}>{aviso}</p>}
           <div className={`barra-salvar-site ${naoSalvo ? "pendente" : ""}`}>
