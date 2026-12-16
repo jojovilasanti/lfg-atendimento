@@ -28,7 +28,10 @@ const VAZIO = {
   cidade: "Campo Grande", uf: "MS", previsao_entrega: "", metragens: "", preco_a_partir: "", resumo: "", descricao: "",
   lazer: [], diferenciais: [], fotos: [], plantas: [], video_url: "", latitude: "", longitude: "", link_oficial: "",
   campanha_ia_id: "", ativo: true, ordem: 0,
+  conclusao: "", area_min: "", area_max: "", dormitorios_min: "", dormitorios_max: "", suites_min: "", suites_max: "",
 };
+// Número digitado com vírgula ou ponto ("144,5") vira texto que o banco entende.
+const numeroDigitado = (valor) => String(valor ?? "").trim().replace(",", ".").replace(/[^\d.]/g, "");
 
 export const slugDe = (texto) => semAcento(texto).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 const linhas = (texto) => String(texto ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
@@ -112,6 +115,7 @@ function EditarEmpreendimento({ empreendimento, campanhas, endereco, aoFechar, a
     ...Object.fromEntries(Object.entries(empreendimento).map(([k, v]) => [k, v ?? VAZIO[k] ?? ""])),
     lazerTexto: (empreendimento.lazer ?? []).join("\n"),
     diferenciaisTexto: (empreendimento.diferenciais ?? []).join("\n"),
+    conclusao: String(empreendimento.conclusao ?? "").slice(0, 7),
   }));
   const [slugManual, setSlugManual] = useState(!novo);
   const [ocupado, setOcupado] = useState(false);
@@ -130,12 +134,19 @@ function EditarEmpreendimento({ empreendimento, campanhas, endereco, aoFechar, a
     try {
       const { lazerTexto, diferenciaisTexto, ...resto } = c;
       const id = exigir(await supabase.rpc("salvar_empreendimento", {
-        p_id: c.id,
+        // Empreendimento novo vem com id vazio (""): o banco espera null para criar.
+        p_id: c.id || null,
         p_dados: {
           ...resto,
           preco_a_partir: String(c.preco_a_partir ?? "").replace(/\./g, "").replace(",", ".").replace(/[^\d.]/g, ""),
           latitude: String(c.latitude ?? "").replace(",", "."),
           longitude: String(c.longitude ?? "").replace(",", "."),
+          area_min: numeroDigitado(c.area_min),
+          area_max: numeroDigitado(c.area_max),
+          dormitorios_min: numeroDigitado(c.dormitorios_min),
+          dormitorios_max: numeroDigitado(c.dormitorios_max),
+          suites_min: numeroDigitado(c.suites_min),
+          suites_max: numeroDigitado(c.suites_max),
           lazer: linhas(lazerTexto),
           diferenciais: linhas(diferenciaisTexto),
         },
@@ -213,6 +224,24 @@ function EditarEmpreendimento({ empreendimento, campanhas, endereco, aoFechar, a
           <label className="campo">Preço "a partir de" <small className="mudo">(opcional; vazio mostra "Consulte os valores")</small>
             <input inputMode="numeric" value={c.preco_a_partir} onChange={mudar("preco_a_partir")} placeholder="350000" />
           </label>
+          <h3 style={{ margin: "8px 0 0" }}>No card do site</h3>
+          <p className="mudo pequeno" style={{ margin: 0 }}>Tudo opcional. O que ficar vazio não aparece no card.</p>
+          <label className="campo" style={{ maxWidth: 280 }}>Conclusão (mês e ano)
+            <input type="month" value={c.conclusao} onChange={mudar("conclusao")} />
+            <small className="mudo">Aparece em cima da foto: "CONCLUSÃO: DEZ/2027".</small>
+          </label>
+          <div className="grade-prazos">
+            <label className="campo">Área privativa de (m²)<input inputMode="decimal" value={c.area_min} onChange={mudar("area_min")} placeholder="144" /></label>
+            <label className="campo">até (m²)<input inputMode="decimal" value={c.area_max} onChange={mudar("area_max")} placeholder="270" /></label>
+          </div>
+          <div className="grade-prazos">
+            <label className="campo">Dormitórios de<input inputMode="numeric" value={c.dormitorios_min} onChange={mudar("dormitorios_min")} placeholder="3" /></label>
+            <label className="campo">até<input inputMode="numeric" value={c.dormitorios_max} onChange={mudar("dormitorios_max")} placeholder="4" /></label>
+          </div>
+          <div className="grade-prazos">
+            <label className="campo">Suítes de<input inputMode="numeric" value={c.suites_min} onChange={mudar("suites_min")} placeholder="1" /></label>
+            <label className="campo">até<input inputMode="numeric" value={c.suites_max} onChange={mudar("suites_max")} placeholder="3" /></label>
+          </div>
         </div>
 
         <div className="painel formulario">

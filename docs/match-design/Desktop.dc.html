@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Match LFG — Página desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700..800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#00243a}
+a{color:#7cc4ea}a:hover{color:#ffffff}
+a:focus-visible,button:focus-visible{outline:3px solid #94bf0b;outline-offset:3px}
+@property --n{syntax:'<integer>';inherits:false;initial-value:92}
+.num::after{counter-reset:n var(--n);content:counter(n)}
+@keyframes count{from{--n:0}} @keyframes ring{from{stroke-dasharray:0 145}}
+@keyframes fanL{from{transform:rotate(0) translate(120px,-50px);opacity:0}} @keyframes fanR{from{transform:rotate(0) translate(-120px,-50px);opacity:0}}
+@keyframes rise{from{transform:translateY(28px);opacity:0}} @keyframes grow{from{transform:scaleX(0)}}
+@keyframes slide{to{transform:translateX(-880px)}} @keyframes tilt{from{transform:rotate(-4deg) translateY(18px)}to{transform:rotate(4deg) translateY(-18px)}}
+button{font-family:inherit;cursor:pointer}
+.marquee{animation:slide 40s ease-in-out infinite alternate}.strip:hover .marquee{animation-play-state:paused}
+.lift{transition:transform .25s ease,background-color .25s ease}.lift:hover{transform:translateY(-6px);background-color:#0b4566}
+.below{content-visibility:auto;contain-intrinsic-size:auto 900px}
+@media (prefers-reduced-motion:no-preference){
+.fanL{animation:fanL 1s cubic-bezier(.2,.8,.2,1) both .15s}.fanR{animation:fanR 1s cubic-bezier(.2,.8,.2,1) both .15s}
+.up{animation:rise .8s ease-out both .7s}.ring{animation:ring 1.6s ease-out both .9s}.num{animation:count 1.6s ease-out both .9s}
+@supports (animation-timeline:view()){.rv{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 22%}.grow{transform-origin:left;animation:grow linear both;animation-timeline:view();animation-range:entry 20% cover 45%}.tilt{animation:tilt linear both;animation-timeline:--como;animation-range:contain 0% contain 100%}}}
+@media (prefers-reduced-motion:reduce){.marquee{animation:none}*{transition:none !important}}
+</style>
+</helmet>
+<div style="width: 100%; background: #00243a; font-family: Figtree, system-ui, sans-serif; color: #ffffff">
+
+  <section style="background-color: #003654; background-image: linear-gradient(#0a4062 1px, transparent 1px), linear-gradient(90deg, #0a4062 1px, transparent 1px); background-size: 64px 64px; overflow: hidden">
+    <nav aria-label="Principal" style="max-width: 1200px; margin: 0 auto; padding: 22px 40px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+      <div data-picture-slot="contain" style="width: 112px; height: 40px; border-radius: 10px; background: #0b4566; color: #cfe0ea; font-size: 12px; display: flex; align-items: center; justify-content: center">Logo LFG</div>
+      <div style="display: flex; align-items: center; gap: 30px; flex-wrap: wrap; font-size: 16px; font-weight: 600">
+        <a href="#imoveis" style="color: #cfe0ea; text-decoration: none">Imóveis</a>
+        <a href="#exemplos" style="color: #cfe0ea; text-decoration: none">Exemplos</a>
+        <a href="#como" style="color: #cfe0ea; text-decoration: none">Como funciona</a>
+        <a href="#custo" style="color: #cfe0ea; text-decoration: none">O custo real</a>
+        <a href="https://lfgimoveis.com.br" style="color: #cfe0ea; text-decoration: none">Voltar ao site</a>
+        <a href="Prova.dc.html" style="padding: 12px 22px; border-radius: 999px; background: #ffffff; color: #003654; text-decoration: none; font-weight: 700">Começar</a>
+      </div>
+    </nav>
+
+    <div style="max-width: 1200px; margin: 0 auto; padding: 40px 40px 110px; display: flex; flex-wrap: wrap; align-items: center; gap: 56px">
+      <div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 78px; line-height: 0.94; letter-spacing: -0.045em; font-weight: 800">Descubra o Imóvel Ideal para a sua vida!</h1>
+        <p style="margin: 0; max-width: 500px; font-size: 20px; line-height: 1.55; color: #cfe0ea">Responda dez perguntas, curta alguns imóveis e veja os da LFG que cabem no seu bolso, com o custo real por mês.</p>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px">
+          <a href="Prova.dc.html" style="height: 62px; padding: 0 36px; border-radius: 999px; background: #94bf0b; color: #003654; display: flex; align-items: center; font-size: 19px; font-weight: 700; text-decoration: none">Começar agora</a>
+          <a href="#como" style="height: 62px; padding: 0 28px; border-radius: 999px; border: 2px solid #3b7396; color: #ffffff; display: flex; align-items: center; font-size: 17px; font-weight: 600; text-decoration: none">Ver como funciona</a>
+        </div>
+        <p style="margin: 0; font-size: 16px; color: #a9c3d3">Sem cadastro. Leva uns 4 minutos. [Nº] imóveis da LFG à venda agora.</p>
+      </div>
+
+      <div style="flex: 1 1 480px; min-width: 0; display: flex; justify-content: center">
+        <div style="position: relative; width: 520px; max-width: 100%; height: 500px">
+          <div class="fanL" style="position: absolute; left: 0; top: 60px; width: 250px; height: 330px; border-radius: 28px; overflow: hidden; transform: rotate(-9deg); border: 4px solid #0b4566">
+            <div data-picture-slot style="width: 250px; height: 330px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto</div>
+          </div>
+          <div class="fanR" style="position: absolute; right: 0; top: 60px; width: 250px; height: 330px; border-radius: 28px; overflow: hidden; transform: rotate(8deg); border: 4px solid #0b4566">
+            <div data-picture-slot style="width: 250px; height: 330px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto</div>
+          </div>
+          <div style="position: absolute; left: 115px; top: 0; width: 290px; height: 390px; border-radius: 30px; overflow: hidden; border: 5px solid #ffffff">
+            <div data-picture-slot style="width: 290px; height: 390px; background: #3b7396; color: #ffffff; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          </div>
+          <div class="up" style="position: absolute; left: 70px; bottom: 0; width: 380px; padding: 16px 18px; background: #ffffff; color: #003654; border-radius: 24px; display: flex; align-items: center; gap: 16px; box-sizing: border-box">
+            <div role="img" aria-label="Nota 92 de 100" style="position: relative; flex: 0 0 auto; width: 62px; height: 62px; display: flex; align-items: center; justify-content: center">
+              <svg width="62" height="62" viewBox="0 0 56 56" aria-hidden="true" style="position: absolute"><circle cx="28" cy="28" r="23" fill="none" stroke="#e3ebf0" stroke-width="5"/><circle class="ring" cx="28" cy="28" r="23" fill="none" stroke="#94bf0b" stroke-width="5" stroke-linecap="round" stroke-dasharray="133 145" transform="rotate(-90 28 28)"/></svg>
+              <span class="num" aria-hidden="true" style="position: relative; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800"></span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 17px; font-weight: 700">Casa térrea em condomínio</span>
+              <span style="font-size: 15px; color: #3e5a6c">R$ 4.940 por mês para morar</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="imoveis" style="padding: 96px 0 40px">
+    <div class="rv" style="max-width: 1200px; margin: 0 auto; padding: 0 40px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 46px; line-height: 1; letter-spacing: -0.03em; font-weight: 800">À venda na LFG agora</h2>
+        <p style="margin: 0; font-size: 18px; color: #a9c3d3">A prova mostra quais destes cabem no seu bolso.</p>
+      </div>
+      <a href="Prova.dc.html" style="font-size: 17px; font-weight: 700; text-decoration: none">Descobrir os meus</a>
+    </div>
+    <div class="strip" style="margin-top: 40px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent)">
+      <div class="marquee" style="display: flex; gap: 20px; width: max-content; padding: 0 40px">
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">Casa térrea em condomínio</span><span style="font-size: 15px; color: #a9c3d3">Carandá Bosque, 3 quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ 480 mil</span></div>
+        </a>
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">Casa com piscina</span><span style="font-size: 15px; color: #a9c3d3">Rita Vieira, 3 quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ 540 mil</span></div>
+        </a>
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">Casa térrea com quintal</span><span style="font-size: 15px; color: #a9c3d3">Vila Morumbi, 3 quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ 430 mil</span></div>
+        </a>
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">Apartamento com lazer</span><span style="font-size: 15px; color: #a9c3d3">Tiradentes, 3 quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ 495 mil</span></div>
+        </a>
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">[Tipo do imóvel]</span><span style="font-size: 15px; color: #a9c3d3">[Bairro], [Nº] quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ [valor]</span></div>
+        </a>
+        <a href="Imovel.dc.html" class="lift" style="width: 320px; border-radius: 24px; overflow: hidden; background: #003654; text-decoration: none; color: #ffffff; display: flex; flex-direction: column">
+          <div data-picture-slot style="width: 320px; height: 220px; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+          <div style="padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 700">[Tipo do imóvel]</span><span style="font-size: 15px; color: #a9c3d3">[Bairro], [Nº] quartos</span><span style="margin-top: 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 800; color: #b9e03a">R$ [valor]</span></div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="exemplos" style="max-width: 1200px; margin: 0 auto; padding: 80px 40px 20px">
+    <div class="rv" style="display: flex; flex-direction: column; gap: 10px; max-width: 680px">
+      <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 46px; line-height: 1; letter-spacing: -0.03em; font-weight: 800">Veja um exemplo antes de começar</h2>
+      <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #a9c3d3">Escolha um perfil e veja como a prova vira uma recomendação.</p>
+    </div>
+    <div style="margin-top: 36px; display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+      <div style="flex: 1 1 480px; min-width: 0; padding: 26px 28px 28px; background: #002a42; border: 1px solid #0f4f74; border-radius: 30px; display: flex; flex-direction: column; box-sizing: border-box">
+        <div role="group" aria-label="Perfis de exemplo" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <span style="font-size: 15px; color: #a9c3d3; margin-right: 6px">Exemplo</span>
+          <sc-for list="{{ presets }}" as="p" hint-placeholder-count="4"><button type="button" onClick="{{ p.pick }}" aria-pressed="{{ p.on }}" style="{{ p.style }}">{{ p.label }}</button></sc-for>
+        </div>
+        <ol style="margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column">
+          <sc-for list="{{ qs }}" as="q" hint-placeholder-count="6"><li style="display: flex; align-items: center; gap: 14px; padding: 15px 0; border-top: 1px solid #0f4f74">
+            <span style="flex: 0 0 auto; width: 18px; font-size: 14px; color: #7f9fb3">{{ q.n }}</span>
+            <span style="flex: 1 1 auto; font-size: 17px; font-weight: 700">{{ q.q }}</span>
+            <span style="flex: 0 0 auto; padding: 8px 14px; background: #ffffff; color: #003654; border-radius: 999px; font-size: 15px; font-weight: 600">{{ q.a }}</span>
+          </li></sc-for>
+        </ol>
+        <p style="margin: 4px 0 0; padding-top: 16px; border-top: 1px solid #0f4f74; font-size: 15px; line-height: 1.5; color: #a9c3d3">E mais: tipo de imóvel, bairros e tempo até o trabalho, para a nota sair certa.</p>
+        <a href="Prova.dc.html" style="margin-top: 24px; height: 60px; border-radius: 999px; background: #ffffff; color: #003654; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; text-decoration: none">Fazer a prova completa</a>
+        <div style="margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <span style="font-size: 15px; color: #a9c3d3; margin-right: 4px">Ou comece pelo valor:</span>
+          <a href="Prova.dc.html" style="padding: 9px 15px; border: 1.5px solid #2f6a8f; border-radius: 999px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none">R$ 250 mil</a>
+          <a href="Prova.dc.html" style="padding: 9px 15px; border: 1.5px solid #2f6a8f; border-radius: 999px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none">R$ 400 mil</a>
+          <a href="Prova.dc.html" style="padding: 9px 15px; border: 1.5px solid #2f6a8f; border-radius: 999px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none">R$ 600 mil</a>
+          <a href="Prova.dc.html" style="padding: 9px 15px; border: 1.5px solid #2f6a8f; border-radius: 999px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none">R$ 800 mil</a>
+          <a href="Prova.dc.html" style="padding: 9px 15px; border: 1.5px solid #2f6a8f; border-radius: 999px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none">R$ 1 milhão</a>
+        </div>
+      </div>
+
+      <div aria-live="polite" style="flex: 1 1 480px; min-width: 0; background: #002a42; border: 1px solid #0f4f74; border-radius: 30px; overflow: hidden; display: flex; flex-direction: column">
+        <div style="padding: 16px 26px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: #cfe0ea; border-bottom: 1px solid #0f4f74"><span>Resultado de “{{ rec.label }}”</span><span style="color: #a9c3d3">Custo em Campo Grande</span></div>
+        <div style="position: relative; height: 300px">
+          <div data-picture-slot style="position: absolute; inset: 0; background: #2b5f7f; color: #cfe0ea; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel recomendado</div>
+          <span style="position: absolute; left: 22px; top: 20px; padding: 8px 14px; background: #002a42; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700"><span style="width: 9px; height: 9px; border-radius: 999px; background: #94bf0b"></span>Melhor para você</span>
+          <div style="position: absolute; right: 18px; top: 16px; padding: 10px 18px 10px 10px; background: #002a42; border: 1px solid #0f4f74; border-radius: 999px; display: flex; align-items: center; gap: 12px">
+            <div role="img" aria-label="Nota {{ rec.nota }} de 100" style="position: relative; width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center">
+              <svg width="60" height="60" viewBox="0 0 56 56" aria-hidden="true" style="position: absolute; inset: 0"><circle cx="28" cy="28" r="23" fill="none" stroke="#0f4f74" stroke-width="5"/><circle cx="28" cy="28" r="23" fill="none" stroke="#94bf0b" stroke-width="5" stroke-linecap="round" stroke-dasharray="{{ rec.dash }}" transform="rotate(-90 28 28)"/></svg>
+              <span style="position: relative; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; line-height: 1; font-weight: 800; color: #b9e03a">{{ rec.nota }}</span>
+              <span style="position: relative; font-size: 10.5px; color: #a9c3d3">de 100</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">{{ rec.encaixe }}</span><span style="font-size: 14px; color: #a9c3d3">com o seu perfil</span></div>
+          </div>
+        </div>
+        <div style="padding: 24px 26px 6px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 15px; color: #a9c3d3">{{ rec.local }}</span>
+          <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 40px; line-height: 1.02; letter-spacing: -0.03em; font-weight: 800">{{ rec.titulo }}</span>
+          <span style="font-size: 16px; color: #cfe0ea">{{ rec.detalhe }}</span>
+        </div>
+        <div style="padding: 16px 26px 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 36px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; color: #a9c3d3">Custo por mês</span><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 50px; line-height: 1; letter-spacing: -0.04em; font-weight: 800">{{ rec.custo }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px"><span style="font-size: 15px; color: #a9c3d3">Preço</span><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; letter-spacing: -0.02em; font-weight: 800">{{ rec.preco }}</span></div>
+        </div>
+        <p style="margin: 16px 26px 0; display: flex; gap: 10px; font-size: 16px; line-height: 1.45; color: #cfe0ea"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b9e03a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: 0 0 auto; margin-top: 1px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{ rec.motivo }}</p>
+        <a href="Imovel.dc.html" style="margin-top: auto; padding: 18px 26px; border-top: 1px solid #0f4f74; font-size: 16px; font-weight: 700; text-decoration: none">Ver a análise deste exemplo</a>
+      </div>
+    </div>
+    <p style="margin: 14px 0 0; font-size: 13.5px; color: #7f9fb3">Valores ilustrativos. Na versão final, a recomendação sai do estoque da LFG.</p>
+  </section>
+
+  <section id="como" style="max-width: 1200px; margin: 0 auto; padding: 88px 40px 40px; view-timeline-name: --como">
+    <div class="rv" style="display: flex; flex-direction: column; gap: 10px; max-width: 640px">
+      <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 46px; line-height: 1; letter-spacing: -0.03em; font-weight: 800">Do primeiro clique à visita</h2>
+      <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #a9c3d3">Role a página e veja o que acontece em cada passo.</p>
+    </div>
+    <div style="margin-top: 24px; display: flex; flex-wrap: wrap; gap: 64px">
+      <div style="flex: 1 1 340px; min-width: 0">
+        <div style="position: sticky; top: 56px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px 0">
+          <div class="tilt" style="position: relative; width: 330px; height: 662px">
+            <div style="position: absolute; left: 16px; top: 13px; width: 298px; height: 636px; border-radius: 48px; overflow: hidden; background: #eef3f6">
+
+              <div style="{{ sc0 }}"><div style="position: absolute; inset: 0; background: #eef3f6; color: #003654; padding: 46px 18px 18px; display: flex; flex-direction: column; gap: 12px">
+                <div style="display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px"><span style="height: 5px; border-radius: 9px; background: #003654"></span><span style="height: 5px; border-radius: 9px; background: #003654"></span><span style="height: 5px; border-radius: 9px; background: #94bf0b"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span><span style="height: 5px; border-radius: 9px; background: #d3dfe7"></span></div>
+                <span style="margin-top: 14px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.02; letter-spacing: -0.03em; font-weight: 800">Quanto você tem para a entrada?</span>
+                <span style="height: 46px; border-radius: 14px; background: #ffffff; display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600">Até R$ 50 mil</span>
+                <span style="height: 46px; border-radius: 14px; background: #ffffff; display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600">De R$ 50 a 100 mil</span>
+                <span style="height: 46px; border-radius: 14px; background: #003654; color: #ffffff; display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 700">De R$ 100 a 200 mil</span>
+                <span style="height: 46px; border-radius: 14px; background: #ffffff; display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600">De R$ 200 a 400 mil</span>
+                <span style="margin-top: auto; height: 48px; border-radius: 999px; background: #94bf0b; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700">Continuar</span>
+              </div></div>
+
+              <div style="{{ sc1 }}"><div style="position: absolute; inset: 0; background: #002a42; padding: 46px 14px 18px; display: flex; flex-direction: column; gap: 14px">
+                <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; font-weight: 800; color: #ffffff">Curtiu?</span>
+                <div style="position: relative; height: 390px; border-radius: 24px; overflow: hidden">
+                  <div data-picture-slot style="position: absolute; inset: 0; background: #3b7396; color: #e1edf4; font-size: 12px; display: flex; align-items: center; justify-content: center">Foto</div>
+                  <div style="position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 12px 14px; background: #ffffff; color: #003654; border-radius: 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 800">Casa térrea, 3 quartos</span><span style="font-size: 13px; color: #3e5a6c">Rita Vieira</span></div>
+                </div>
+                <div style="display: flex; justify-content: center; gap: 18px">
+                  <span style="width: 52px; height: 52px; border-radius: 999px; background: #0b4566; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+                  <span style="width: 52px; height: 52px; border-radius: 999px; background: #94bf0b; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#003654" aria-hidden="true"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z"/></svg></span>
+                </div>
+              </div></div>
+
+              <div style="{{ sc2 }}"><div style="position: absolute; inset: 0; background: #eef3f6; color: #003654; display: flex; flex-direction: column">
+                <div style="background: #003654; color: #ffffff; padding: 46px 18px 34px"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1; letter-spacing: -0.03em; font-weight: 800">Deu match com 3 imóveis</span></div>
+                <div style="margin: -18px 12px 0; border-radius: 20px; overflow: hidden; background: #ffffff">
+                  <div data-picture-slot style="width: 100%; height: 150px; background: #b9cfdc; color: #2c4a5e; font-size: 12px; display: flex; align-items: center; justify-content: center">Foto</div>
+                  <div style="padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px">
+                    <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 800">Casa térrea em condomínio</span><span style="width: 36px; height: 36px; border-radius: 999px; border: 3px solid #94bf0b; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; box-sizing: border-box">92</span></div>
+                    <span style="padding: 8px 10px; background: #f0f7dc; border-radius: 10px; font-size: 13px; font-weight: 700">R$ 4.940 por mês para morar</span>
+                  </div>
+                </div>
+                <div style="margin: 10px 12px 0; height: 70px; border-radius: 18px; background: #ffffff"></div>
+              </div></div>
+
+              <div style="{{ sc3 }}"><div style="position: absolute; inset: 0; background: #e7ede9; padding: 46px 14px 18px; display: flex; flex-direction: column; gap: 10px; color: #0f2a1d">
+                <span style="font-size: 14px; font-weight: 700; color: #3e5a6c">WhatsApp</span>
+                <span style="align-self: flex-start; max-width: 85%; padding: 10px 12px; background: #ffffff; border-radius: 4px 14px 14px 14px; font-size: 14px; line-height: 1.4">Oi! Vi que a casa térrea no Carandá Bosque deu match com você. Quer visitar no sábado de manhã?</span>
+                <span style="align-self: flex-end; max-width: 75%; padding: 10px 12px; background: #d6f0b4; border-radius: 14px 4px 14px 14px; font-size: 14px; line-height: 1.4">Quero! 10h dá?</span>
+                <span style="align-self: flex-start; max-width: 85%; padding: 10px 12px; background: #ffffff; border-radius: 4px 14px 14px 14px; font-size: 14px; line-height: 1.4">Fechado. Visita marcada para sábado às 10h.</span>
+              </div></div>
+
+            </div>
+            <img src="/_blob/09c6340a2171bd9136068beac6cd656d" alt="" width="330" height="662" style="position: absolute; inset: 0; width: 330px; height: 662px; pointer-events: none">
+          </div>
+          <div aria-hidden="true" style="display: flex; gap: 8px">
+            <span style="{{ d0 }}"></span><span style="{{ d1 }}"></span><span style="{{ d2 }}"></span><span style="{{ d3 }}"></span>
+          </div>
+        </div>
+      </div>
+
+      <ol style="flex: 1 1 460px; min-width: 0; margin: 0; padding: 0; list-style: none">
+        <li ref="{{ r0 }}" style="min-height: 560px; display: flex; flex-direction: column; justify-content: center; gap: 14px"><div style="{{ st0 }}"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 72px; line-height: 1; font-weight: 800; color: #7cc4ea">1</span><h3 style="margin: 12px 0 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; letter-spacing: -0.02em; font-weight: 800">Você responde a prova</h3><p style="margin: 12px 0 0; max-width: 440px; font-size: 19px; line-height: 1.55; color: #cfe0ea">Dez perguntas sobre dinheiro, família e rotina, uma por tela. Com isso o sistema calcula quanto cabe no seu bolso.</p></div></li>
+        <li ref="{{ r1 }}" style="min-height: 560px; display: flex; flex-direction: column; justify-content: center; gap: 14px"><div style="{{ st1 }}"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 72px; line-height: 1; font-weight: 800; color: #7cc4ea">2</span><h3 style="margin: 12px 0 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; letter-spacing: -0.02em; font-weight: 800">Você curte o que gosta</h3><p style="margin: 12px 0 0; max-width: 440px; font-size: 19px; line-height: 1.55; color: #cfe0ea">Passe ou curta fotos de imóveis da LFG. Cada curtida ensina ao sistema o seu gosto: piscina, quintal, condomínio.</p></div></li>
+        <li ref="{{ r2 }}" style="min-height: 560px; display: flex; flex-direction: column; justify-content: center; gap: 14px"><div style="{{ st2 }}"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 72px; line-height: 1; font-weight: 800; color: #7cc4ea">3</span><h3 style="margin: 12px 0 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; letter-spacing: -0.02em; font-weight: 800">Você recebe seus matches</h3><p style="margin: 12px 0 0; max-width: 440px; font-size: 19px; line-height: 1.55; color: #cfe0ea">Os imóveis do estoque da LFG que combinam com você, com nota de 0 a 100, o porquê e o custo para morar por mês.</p></div></li>
+        <li ref="{{ r3 }}" style="min-height: 560px; display: flex; flex-direction: column; justify-content: center; gap: 14px"><div style="{{ st3 }}"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 72px; line-height: 1; font-weight: 800; color: #94bf0b">4</span><h3 style="margin: 12px 0 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; letter-spacing: -0.02em; font-weight: 800">A LFG chama você</h3><p style="margin: 12px 0 0; max-width: 440px; font-size: 19px; line-height: 1.55; color: #cfe0ea">Pediu visita? O corretor recebe o seu perfil completo e fala com você no WhatsApp, já sabendo o que você procura.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="custo" class="below" style="background: #002a42">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 100px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 64px">
+      <div class="rv" style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+        <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 50px; line-height: 1.02; letter-spacing: -0.03em; font-weight: 800">O preço é só o começo. A gente mostra quanto custa morar.</h2>
+        <p style="margin: 0; max-width: 500px; font-size: 19px; line-height: 1.55; color: #cfe0ea">Cada imóvel vem com a parcela do financiamento, o condomínio e o IPTU somados num valor por mês. E com quanto você precisa ter na mão na hora da compra.</p>
+      </div>
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; justify-content: center">
+        <div class="rv" style="width: 460px; max-width: 100%; padding: 32px; background: #003654; border: 1px solid #0f4f74; border-radius: 30px; display: flex; flex-direction: column; gap: 20px; box-sizing: border-box">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap">
+            <span style="font-size: 18px; font-weight: 700; color: #cfe0ea">Para morar, por mês</span>
+            <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 40px; letter-spacing: -0.03em; font-weight: 800">R$ 4.940</span>
+          </div>
+          <div role="img" aria-label="Parcela R$ 4.370, condomínio R$ 450, IPTU R$ 120" class="grow" style="height: 20px; display: flex; gap: 3px">
+            <span style="width: 88%; background: #7cc4ea; border-radius: 999px 4px 4px 999px"></span>
+            <span style="width: 9%; background: #2f86b6; border-radius: 4px"></span>
+            <span style="width: 3%; background: #94bf0b; border-radius: 4px 999px 999px 4px"></span>
+          </div>
+          <dl style="margin: 0; display: flex; flex-direction: column; gap: 12px; font-size: 17px">
+            <div style="display: flex; align-items: center; gap: 12px"><span style="width: 12px; height: 12px; border-radius: 999px; background: #7cc4ea"></span><dt style="flex: 1 1 auto; color: #cfe0ea">1ª parcela do financiamento</dt><dd style="margin: 0; font-weight: 700">R$ 4.370</dd></div>
+            <div style="display: flex; align-items: center; gap: 12px"><span style="width: 12px; height: 12px; border-radius: 999px; background: #2f86b6"></span><dt style="flex: 1 1 auto; color: #cfe0ea">Condomínio</dt><dd style="margin: 0; font-weight: 700">R$ 450</dd></div>
+            <div style="display: flex; align-items: center; gap: 12px"><span style="width: 12px; height: 12px; border-radius: 999px; background: #94bf0b"></span><dt style="flex: 1 1 auto; color: #cfe0ea">IPTU</dt><dd style="margin: 0; font-weight: 700">R$ 120</dd></div>
+          </dl>
+          <p style="margin: 0; padding-top: 16px; border-top: 1px solid #0f4f74; font-size: 14px; line-height: 1.5; color: #a9c3d3">Exemplo de um imóvel de R$ 480 mil. Simulação estimada; os valores finais dependem da análise de crédito do banco.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="below" style="max-width: 1200px; margin: 0 auto; padding: 80px 40px 100px">
+    <div class="rv" style="background: #94bf0b; border-radius: 40px; padding: 60px 52px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px">
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 58px; line-height: 0.98; letter-spacing: -0.04em; font-weight: 800; color: #003654">Bora achar o seu?</h2>
+        <p style="margin: 0; font-size: 19px; line-height: 1.5; color: #1f3a12">Quatro minutos, sem cadastro. No fim, você escolhe se quer visitar.</p>
+      </div>
+      <a href="Prova.dc.html" style="height: 66px; padding: 0 40px; border-radius: 999px; background: #003654; color: #ffffff; display: flex; align-items: center; font-size: 19px; font-weight: 700; text-decoration: none">Começar agora</a>
+    </div>
+  </section>
+
+  <footer style="border-top: 1px solid #0f4f74">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 30px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 15px; color: #a9c3d3">
+      <span>LFG Imóveis, CRECI [Nº]. Campo Grande, MS.</span>
+      <div style="display: flex; gap: 24px"><a href="#" style="font-weight: 600; text-decoration: none">Privacidade</a><a href="https://lfgimoveis.com.br" style="font-weight: 600; text-decoration: none">Site da LFG</a></div>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":6000}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    this.io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        const i = (this.els || []).indexOf(e.target);
+        if (i >= 0 && i !== ((this.state || {}).step || 0)) this.setState({ step: i });
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    (this.els || []).forEach((el) => el && this.io.observe(el));
+  }
+  componentWillUnmount() { if (this.io) this.io.disconnect(); }
+  renderVals() {
+    if (!this.refFns) {
+      this.els = [];
+      this.refFns = [0, 1, 2, 3].map((i) => (el) => {
+        const old = this.els[i];
+        if (old && this.io && old !== el) this.io.unobserve(old);
+        this.els[i] = el;
+        if (el && this.io) this.io.observe(el);
+      });
+    }
+    const step = (this.state || {}).step || 0;
+    const sc = (i) => ({ position: 'absolute', inset: 0, opacity: step === i ? 1 : 0, transform: step === i ? 'none' : (i < step ? 'translateY(-28px) scale(0.97)' : 'translateY(28px) scale(0.97)'), transition: 'opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1)', pointerEvents: step === i ? 'auto' : 'none' });
+    const st = (i) => ({ opacity: step === i ? 1 : 0.35, transition: 'opacity .4s ease' });
+    const dot = (i) => ({ display: 'block', height: '8px', width: step === i ? '28px' : '8px', borderRadius: '999px', background: step === i ? '#94bf0b' : '#2f6a8f', transition: 'width .4s ease, background-color .4s ease' });
+    const data = [
+      { label: 'Primeiro imóvel', qs: [['Quanto quer pagar por mês?', 'até R$ 3 mil'], ['Como vai pagar?', 'Financiamento com FGTS'], ['Quanto tem de entrada?', 'De R$ 50 a 100 mil'], ['Casa ou apartamento?', 'Apartamento'], ['Quem vai morar?', 'Só eu ou um casal'], ['O que pesa mais?', 'Perto do trabalho']],
+        rec: { titulo: 'Apartamento com sacada', local: 'Tiradentes', detalhe: '2 quartos, 1 vaga', nota: 88, encaixe: 'Encaixe muito bom', custo: 'R$ 2.730', preco: 'R$ 260 mil', motivo: 'A parcela de R$ 2.300 cabe nos seus R$ 3 mil por mês.' } },
+      { label: 'A família cresceu', qs: [['Quanto quer pagar por mês?', 'até R$ 4.600'], ['Como vai pagar?', 'Financiamento com FGTS'], ['Quanto tem de entrada?', 'De R$ 100 a 200 mil'], ['Casa ou apartamento?', 'Casa térrea em condomínio'], ['Quem vai morar?', '4 pessoas e um pet'], ['O que pesa mais?', 'Área de lazer']],
+        rec: { titulo: 'Casa térrea em condomínio', local: 'Carandá Bosque', detalhe: '3 quartos, 1 suíte, 2 vagas', nota: 92, encaixe: 'Encaixe excelente', custo: 'R$ 4.940', preco: 'R$ 480 mil', motivo: 'Térrea, em condomínio e com piscina, dentro da sua parcela.' } },
+      { label: 'Trocar de imóvel', qs: [['Quanto quer pagar por mês?', 'até R$ 2.500'], ['Como vai pagar?', 'Financiamento e troca'], ['O que dá na troca?', 'Apartamento de R$ 250 mil'], ['Casa ou apartamento?', 'Casa com quintal'], ['Quem vai morar?', '3 pessoas'], ['O que pesa mais?', 'Quintal']],
+        rec: { titulo: 'Casa térrea com quintal', local: 'Vila Morumbi', detalhe: '3 quartos, 2 vagas', nota: 86, encaixe: 'Encaixe muito bom', custo: 'R$ 2.160', preco: 'R$ 430 mil', motivo: 'O dono aceita o seu apartamento como parte do pagamento.' } },
+      { label: 'Investir', qs: [['Para que é o imóvel?', 'Comprar para alugar'], ['Como vai pagar?', 'À vista'], ['Quanto quer investir?', 'até R$ 250 mil'], ['Casa ou apartamento?', 'Apartamento'], ['Onde?', 'Perto de faculdade'], ['O que pesa mais?', 'Fácil de alugar']],
+        rec: { titulo: 'Apartamento perto da UFMS', local: '[Bairro]', detalhe: '2 quartos, 1 vaga', nota: 84, encaixe: 'Encaixe bom', custo: 'R$ 430', preco: 'R$ 240 mil', motivo: 'Compra à vista: por mês, só condomínio e IPTU.' } }
+    ];
+    const cur = (this.state || {}).preset ?? 1;
+    const on = { padding: '9px 16px', borderRadius: '999px', border: '1.5px solid #ffffff', background: '#ffffff', color: '#003654', fontSize: '15px', fontWeight: 700 };
+    const off = { padding: '9px 16px', borderRadius: '999px', border: '1.5px solid #2f6a8f', background: 'transparent', color: '#ffffff', fontSize: '15px', fontWeight: 600 };
+    const presets = data.map((d, i) => ({ label: d.label, on: i === cur ? 'true' : 'false', style: i === cur ? on : off, pick: () => this.setState({ preset: i }) }));
+    const sel = data[cur];
+    const rec = Object.assign({ label: sel.label, dash: Math.round(145 * sel.rec.nota / 100) + ' 145' }, sel.rec);
+    const qs = sel.qs.map((x, i) => ({ n: i + 1, q: x[0], a: x[1] }));
+    return {
+      r0: this.refFns[0], r1: this.refFns[1], r2: this.refFns[2], r3: this.refFns[3],
+      sc0: sc(0), sc1: sc(1), sc2: sc(2), sc3: sc(3),
+      st0: st(0), st1: st(1), st2: st(2), st3: st(3),
+      d0: dot(0), d1: dot(1), d2: dot(2), d3: dot(3),
+      presets, qs, rec
+    };
+  }
+}
+</script>
+</body>
+</html>

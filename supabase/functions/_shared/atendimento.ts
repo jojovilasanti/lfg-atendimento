@@ -99,6 +99,25 @@ export type Atendimento = {
 
 // Tempo máximo esperando a mídia de outra mensagem terminar de chegar.
 const ESPERA_MAXIMA_MIDIA_MS = 90_000;
+// Freio de custo e de abuso: com tantas mensagens da IA na última hora para o
+// mesmo cliente, ela para de responder e deixa uma nota para a equipe.
+const LIMITE_RESPOSTAS_IA_POR_HORA = 60;
+
+async function iaPassouDoLimite(leadId: string): Promise<boolean> {
+  const umaHoraAtras = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { count } = await banco.from("mensagens").select("id", { count: "exact", head: true })
+    .eq("lead_id", leadId).eq("autor", "ia").gt("criado_em", umaHoraAtras);
+  if ((count ?? 0) < LIMITE_RESPOSTAS_IA_POR_HORA) return false;
+  const { count: avisos } = await banco.from("mensagens").select("id", { count: "exact", head: true })
+    .eq("lead_id", leadId).eq("autor", "sistema").like("conteudo", "A IA pausou as respostas%").gt("criado_em", umaHoraAtras);
+  if (!avisos) {
+    await banco.from("mensagens").insert({
+      lead_id: leadId, autor: "sistema",
+      conteudo: `A IA pausou as respostas: já mandou ${LIMITE_RESPOSTAS_IA_POR_HORA} mensagens a este cliente na última hora. Confira a conversa.`,
+    });
+  }
+  return true;
+}
 
 const esperar = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
 
@@ -249,6 +268,11 @@ export async function receberMensagemDoCliente(entrada: EntradaDoCliente): Promi
       await esperar(entrada.aguardarMs);
       if (await temMensagemMaisNova(lead.id, mensagemId)) return { lead, resultado: null };
     } while (Date.now() < limite && (await temMidiaChegando(lead.id)));
+  }
+
+  if (await iaPassouDoLimite(lead.id)) {
+    console.warn("IA pausada para este lead: limite de respostas por hora.");
+    return { lead, resultado: null };
   }
 
   const inicio = Date.now();

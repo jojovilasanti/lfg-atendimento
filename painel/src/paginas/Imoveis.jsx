@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Segmento from "../base/Segmento.jsx";
 import { BotaoFechar, Carregando, Erro, haQuanto, nomeTipo, useCarregar, useEhCelular } from "../comum.jsx";
 import {
   areaDoImovel, avaliarImovel, baixarPlanilha, ehMinhaCaptacao, metros, miniDaFoto, NOME_DA_SITUACAO, precoDoImovel, resumoDoImovel, semAcento, SITUACOES, textoParaWhatsapp,
@@ -9,11 +10,14 @@ import CadastroImovel from "./CadastroImovel.jsx";
 import CliquesWhatsapp from "./CliquesWhatsapp.jsx";
 import FichaImovel from "./FichaImovel.jsx";
 import { BotaoCompartilhar } from "../compartilhar.jsx";
+import { montarBairros } from "../bairros.js";
+import SeletorDeBairros from "../SeletorDeBairros.jsx";
+import BairrosEquivalentes from "./BairrosEquivalentes.jsx";
 
 const COLUNAS =
   "codigo, referencia, tipo, origem, situacao, venda, locacao, valor_venda, valor_locacao, valor_condominio, valor_iptu, dormitorios, suites, banheiros, vagas, area_construida, area_util, area_terreno, endereco, numero, bairro, cidade, cep, titulo, descricao, link_site, foto_principal, foto_mini, fotos, captador, atualizado_univen";
 const POR_PAGINA = 50;
-const FILTROS_VAZIOS = { operacao: "", tipo: "", valor: "", local: "", quartos: "", vagas: "", captador: "" };
+const FILTROS_VAZIOS = { operacao: "", tipo: "", valor: "", local: "", bairros: [], quartos: "", vagas: "", captador: "" };
 
 // Gestor e corretor cadastram; o corretor edita só o que captou (regra do banco).
 export default function Imoveis({ imovelAberto, acao, ir }) {
@@ -43,17 +47,34 @@ function valorParaFiltro(imovel, operacao) {
 }
 
 function ListaDeImoveis({ abrir }) {
-  const { eu } = useSessao();
+  const { eu, souGestorPleno } = useSessao();
   const celular = useEhCelular();
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [escopo, setEscopo] = useState("tudo");
   const [situacao, setSituacao] = useState("disponivel");
   const [ordem, setOrdem] = useState("recentes");
-  const [visao, setVisao] = useState("tabela");
+  // Tabela ou cartões: a escolha fica guardada neste aparelho.
+  const [visao, setVisaoAgora] = useState(() => {
+    try {
+      return localStorage.getItem("lfg-imoveis-visao") === "cartoes" ? "cartoes" : "tabela";
+    } catch {
+      return "tabela";
+    }
+  });
+  const setVisao = (valor) => {
+    setVisaoAgora(valor);
+    try {
+      localStorage.setItem("lfg-imoveis-visao", valor);
+    } catch {
+      // sem armazenamento: vale só nesta visita
+    }
+  };
   const [limite, setLimite] = useState(POR_PAGINA);
   const [selecionados, setSelecionados] = useState(() => new Set());
   const [aviso, setAviso] = useState(null);
+  const [telaBairros, setTelaBairros] = useState(false);
+  const [versaoBairros, setVersaoBairros] = useState(0);
   // No celular os filtros ficam recolhidos: à vista só a busca por local ou referência.
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const mudar = (campo) => (e) => {
@@ -67,10 +88,18 @@ function ListaDeImoveis({ abrir }) {
     return { imoveis, leitura: leitura[0] };
   }, []);
 
+  // Bairros que são o mesmo lugar com nomes diferentes (só o gestor muda).
+  // Antes da tabela existir no banco, segue sem equivalências.
+  const { dados: equivalentes } = useCarregar(async () => {
+    const { data, error } = await supabase.from("bairros_equivalentes").select("de_chave, de_nome, para_nome").order("de_nome");
+    return error ? [] : data;
+  }, [versaoBairros]);
+
   const todos = dados?.imoveis ?? [];
+  const bairros = useMemo(() => montarBairros(todos, equivalentes ?? []), [todos, equivalentes]);
   const termo = semAcento(filtros.local);
   const valorMaximo = Number(filtros.valor.replace(/\D/g, "")) || 0;
-  const passaNosFiltros = (i) =>
+  const passaSemBairro = (i) =>
     (!filtros.operacao || i[filtros.operacao]) &&
     (!filtros.tipo || i.tipo === filtros.tipo) &&
     (!termo || semAcento(`${i.referencia} ${i.bairro} ${i.cidade} ${i.endereco} ${i.titulo}`).includes(termo)) &&
@@ -78,6 +107,18 @@ function ListaDeImoveis({ abrir }) {
     (!filtros.quartos || (i.dormitorios ?? 0) >= Number(filtros.quartos)) &&
     (!filtros.vagas || (i.vagas ?? 0) >= Number(filtros.vagas)) &&
     (!filtros.captador || i.captador === filtros.captador);
+  const passaNosFiltros = (i) => passaSemBairro(i) && (!filtros.bairros.length || filtros.bairros.includes(bairros.chaveDe(i.bairro)));
+  const naSituacaoSemBairro = todos.filter((i) => situacao === "todas" || i.situacao === situacao).filter(passaSemBairro);
+  const naSituacaoNoEscopo = naSituacaoSemBairro.filter((i) => escopo !== "minhas" || ehMinhaCaptacao(i, eu));
+  const quantosPorBairro = new Map();
+  for (const i of naSituacaoNoEscopo) {
+    const chave = bairros.chaveDe(i.bairro);
+    quantosPorBairro.set(chave, (quantosPorBairro.get(chave) ?? 0) + 1);
+  }
+  const opcoesDeBairro = bairros.lista.map((b) => ({ ...b, qtd: quantosPorBairro.get(b.chave) ?? 0 }));
+  const contarBairros = (escolhidos) => (escolhidos.size
+    ? [...escolhidos].reduce((soma, chave) => soma + (quantosPorBairro.get(chave) ?? 0), 0)
+    : naSituacaoNoEscopo.length);
   const naSituacao = todos.filter((i) => situacao === "todas" || i.situacao === situacao).filter(passaNosFiltros);
   const minhas = naSituacao.filter((i) => ehMinhaCaptacao(i, eu));
   const encontrados = [...(escopo === "minhas" ? minhas : naSituacao)].sort((a, b) => {
@@ -117,6 +158,7 @@ function ListaDeImoveis({ abrir }) {
 
   const emTabela = visao === "tabela" && !celular;
   const filtrosAtivos = ["operacao", "tipo", "valor", "quartos", "vagas", "captador"].filter((c) => filtros[c]).length
+    + (filtros.bairros.length ? 1 : 0)
     + (situacao !== "disponivel" ? 1 : 0) + (ordem !== "recentes" ? 1 : 0);
   const recolhido = celular && !filtrosAbertos;
   const campoLocal = <label className="campo">Localização ou referência<input id="filtro-local" type="search" placeholder="Rita Vieira, CA00742..." value={filtros.local} onChange={mudar("local")} /></label>;
@@ -166,6 +208,14 @@ function ListaDeImoveis({ abrir }) {
             </select>
           </label>
           <label className="campo">Valor até<input id="filtro-valor" inputMode="numeric" placeholder="500000" value={filtros.valor} onChange={mudar("valor")} /></label>
+          <div className="campo campo-bairros">
+            <SeletorDeBairros
+              opcoes={opcoesDeBairro}
+              valor={filtros.bairros}
+              aoMudar={(lista) => { setFiltros({ ...filtros, bairros: lista }); setLimite(POR_PAGINA); }}
+              contar={contarBairros}
+            />
+          </div>
           {campoLocal}
           <button type="button" className="botao secundario" aria-expanded={maisFiltros} onClick={() => setMaisFiltros(!maisFiltros)}>Mais filtros</button>
         </div>
@@ -216,8 +266,7 @@ function ListaDeImoveis({ abrir }) {
 
       <div className="filtros">
         <div className="chips">
-          <button type="button" className="filtro" aria-pressed={escopo === "tudo"} onClick={() => setEscopo("tudo")}>Tudo <b>{naSituacao.length}</b></button>
-          <button type="button" className="filtro" aria-pressed={escopo === "minhas"} onClick={() => setEscopo("minhas")}>Minhas captações <b>{minhas.length}</b></button>
+          <Segmento rotulo="Quais imóveis" valor={escopo} aoMudar={setEscopo} opcoes={[{ id: "tudo", rotulo: "Tudo", conta: naSituacao.length }, { id: "minhas", rotulo: "Minhas captações", conta: minhas.length }]} />
         </div>
         {!celular && (
           <>
@@ -235,16 +284,22 @@ function ListaDeImoveis({ abrir }) {
         )}
         <div className="acoes-lista">
           {!celular && (
-            <div className="tema" role="group" aria-label="Forma de ver a lista">
-              <button type="button" aria-pressed={visao === "tabela"} onClick={() => setVisao("tabela")}>Tabela</button>
-              <button type="button" aria-pressed={visao === "cartoes"} onClick={() => setVisao("cartoes")}>Cartões</button>
-            </div>
+            <Segmento pequeno rotulo="Forma de ver a lista" valor={visao} aoMudar={setVisao} opcoes={[{ id: "tabela", rotulo: "Tabela" }, { id: "cartoes", rotulo: "Cartões" }]} />
           )}
+          {souGestorPleno && <button type="button" className="botao secundario pequeno" onClick={() => setTelaBairros(true)}>Bairros com nomes diferentes</button>}
           <button type="button" className="botao secundario pequeno" onClick={() => abrir("cliques")}>Cliques no WhatsApp</button>
           <button type="button" className="link-botao pequeno" disabled={!encontrados.length} onClick={() => baixarPlanilha(encontrados)}>Exportar lista ({encontrados.length})</button>
         </div>
       </div>
 
+      {telaBairros && (
+        <BairrosEquivalentes
+          imoveis={todos}
+          equivalentes={equivalentes ?? []}
+          aoFechar={() => setTelaBairros(false)}
+          aoMudar={() => setVersaoBairros((v) => v + 1)}
+        />
+      )}
       <Erro mensagem={erro} />
       {!dados ? <Carregando /> : encontrados.length === 0 ? (
         <div className="vazio"><div><b>Nenhum imóvel com esses filtros</b><p>Mude os filtros ou a situação, ou cadastre um imóvel novo.</p></div></div>
@@ -290,13 +345,17 @@ function ListaDeImoveis({ abrir }) {
               <div key={i.codigo} className="cartao-com-marca com-acao">
                 <label className="marca-cartao"><input type="checkbox" aria-label={`Marcar ${i.referencia}`} checked={selecionados.has(i.codigo)} onChange={(e) => marcar(i.codigo, e.target.checked)} /></label>
                 <a className="cartao-imovel" href={`#imoveis/${i.codigo}`}>
-                  {i.foto_principal ? <img src={i.foto_mini ?? miniDaFoto(i.foto_principal)} alt={`Foto do imóvel ${i.referencia}`} loading="lazy" decoding="async" /> : <span style={{ aspectRatio: "4 / 3", background: "var(--painel-2)" }} />}
-                  <div>
-                    <b>{i.referencia}{i.situacao !== "disponivel" ? ` · ${NOME_DA_SITUACAO[i.situacao]}` : ""}</b>
-                    <strong>{preco.valor}</strong>
-                    <span>{nomeTipo(i.tipo)} · {i.bairro}</span>
-                    <span>{resumoDoImovel(i) || "—"}</span>
-                    <NotaDeQualidade imovel={i} />
+                  <span className="cartao-imovel-foto">
+                    {i.foto_principal ? <img src={i.foto_mini ?? miniDaFoto(i.foto_principal)} alt={`Foto do imóvel ${i.referencia}`} loading="lazy" decoding="async" /> : <span className="cartao-imovel-sem-foto">Sem foto</span>}
+                    {i.situacao !== "disponivel" && <span className="cartao-imovel-selo">{NOME_DA_SITUACAO[i.situacao]}</span>}
+                    {(i.fotos?.length ?? 0) > 1 && <span className="cartao-imovel-qtd">{i.fotos.length} fotos</span>}
+                  </span>
+                  <div className="cartao-imovel-corpo">
+                    <span className="cartao-imovel-bairro">{i.bairro ?? "Sem bairro"}</span>
+                    <span className="cartao-imovel-titulo">{nomeTipo(i.tipo)}{i.dormitorios ? ` com ${i.dormitorios} quarto${i.dormitorios === 1 ? "" : "s"}` : ""}</span>
+                    <strong>{preco.valor}<small>{preco.operacao}</small></strong>
+                    <span className="cartao-imovel-dados">{resumoDoImovel(i) || "—"}</span>
+                    <span className="cartao-imovel-pe"><b>{i.referencia}</b><NotaDeQualidade imovel={i} /></span>
                   </div>
                 </a>
                 {i.ativo !== false && i.situacao === "disponivel" && <BotaoCompartilhar imovel={i} className="botao secundario" />}

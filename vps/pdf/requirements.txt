@@ -1,0 +1,2 @@
+# WeasyPrint: HTML para PDF. Precisa de libpango e libharfbuzz-subset (apt).
+weasyprint==63.1

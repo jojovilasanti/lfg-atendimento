@@ -1,0 +1,19 @@
+[Unit]
+Description=Nota fiscal de servico da LFG (NFS-e, Emissor Nacional)
+After=network.target
+
+[Service]
+User=lfg-nfse
+EnvironmentFile=/etc/lfg-nfse.env
+ExecStart=/opt/lfg-nfse/venv/bin/python /opt/lfg-nfse/servico.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/lfg-nfse
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

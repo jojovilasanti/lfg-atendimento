@@ -8,8 +8,8 @@
 //   { "acao": "chave_push" }       chave pública para o navegador ativar as notificações
 //   { "acao": "testar_push" }      manda uma notificação de teste para quem pediu
 //   { "acao": "criar_acesso", "nome", "email", "senha", "whatsapp", "creci", "papel" }   só o gestor
-//   { "acao": "redefinir_senha", "corretor_id", "senha" }         gestor; administrativo, menos de gestor
-//   { "acao": "definir_email", "corretor_id", "email", "senha"? }  gestor; administrativo só troca e-mail de quem já tem login e não é gestor
+//   { "acao": "redefinir_senha", "corretor_id", "senha" }         só o gestor
+//   { "acao": "definir_email", "corretor_id", "email", "senha"? }  só o gestor
 //   { "acao": "primeiro_gestor", "codigo", "nome", "email", "senha", "whatsapp" }
 //     sem sessão: vale só com o código de convite, uma única vez
 import { decodeBase64 } from "jsr:@std/encoding@1.0.10/base64";
@@ -30,14 +30,11 @@ const LIMITE_AUDIO_BYTES = 8 * 1024 * 1024;
 type Papel = "corretor" | "gestor" | "administrativo";
 type Corretor = { id: string; nome: string; papel: Papel; ativo: boolean; usuario_id: string | null };
 
-// O administrativo faz o mesmo que o gestor, menos criar acessos, mexer no site,
-// nos disparos e nos atendimentos (leads), e não mexe na conta de um gestor.
-// O administrativo não troca senha nem e-mail de um gestor (nem vira gestor por aí).
-async function podeMexerNaConta(quem: Corretor, corretorId: string) {
-  if (quem.papel === "gestor") return;
-  if (quem.papel !== "administrativo") throw new ErroDoPainel(403, "Só o gestor ou o administrativo mexe no acesso da equipe.");
-  const alvo = exigir(await banco.from("corretores").select("papel").eq("id", corretorId).maybeSingle(), "ler pessoa") as { papel: Papel } | null;
-  if (alvo?.papel === "gestor") throw new ErroDoPainel(403, "Só um gestor mexe no acesso de outro gestor.");
+// Equipe e acessos (senha e e-mail de login) é só do gestor: o administrativo
+// também não abre essa tela (perfil_administrativo_restrito).
+// deno-lint-ignore require-await
+async function podeMexerNaConta(quem: Corretor, _corretorId: string) {
+  if (quem.papel !== "gestor") throw new ErroDoPainel(403, "Só o gestor mexe no acesso da equipe.");
 }
 type Corpo = Record<string, unknown>;
 

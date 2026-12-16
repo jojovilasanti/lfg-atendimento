@@ -17,8 +17,13 @@ export function exigir({ data, error }) {
 export const chamarPainel = (acao, dados = {}) => chamarFuncao("painel", acao, dados);
 // Disparos em massa e modelos da Meta (função "disparos"), só o gestor.
 export const chamarDisparos = (acao, dados = {}) => chamarFuncao("disparos", acao, dados);
+// Comunicado aos inquilinos (função "comunicados"), só o gestor.
+export const chamarComunicados = (acao, dados = {}) => chamarFuncao("comunicados", acao, dados);
 // Conexão com o Google Agenda de cada pessoa (função "google-agenda").
 export const chamarGoogle = (acao, dados = {}) => chamarFuncao("google-agenda", acao, dados);
+// PDFs gerados pelo sistema e guardados na ficha do contrato (função "documentos").
+export const chamarDocumentos = (acao, dados = {}) => chamarFuncao("documentos", acao, dados);
+export const chamarNfse = (acao, dados = {}) => chamarFuncao("nfse", acao, dados);
 
 async function chamarFuncao(funcao, acao, dados) {
   const { data, error } = await supabase.functions.invoke(funcao, { body: { acao, ...dados } });

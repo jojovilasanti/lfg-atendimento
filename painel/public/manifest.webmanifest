@@ -10,25 +10,25 @@
   "theme_color": "#00131F",
   "icons": [
     {
-      "src": "/icone-app-192.png",
+      "src": "/icone-app-natal-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icone-app-512.png",
+      "src": "/icone-app-natal-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icone-app-mascara-192.png",
+      "src": "/icone-app-natal-mascara-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icone-app-mascara-512.png",
+      "src": "/icone-app-natal-mascara-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

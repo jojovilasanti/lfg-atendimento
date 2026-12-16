@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Match LFG — Swipe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#cfe0ea}a:hover{color:#ffffff}
+a:focus-visible,button:focus-visible{outline:3px solid #94bf0b;outline-offset:3px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #002a42; font-family: Figtree, system-ui, sans-serif; color: #ffffff; display: flex; flex-direction: column">
+  <header style="padding: 16px 20px 0; display: flex; align-items: center; justify-content: space-between">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; letter-spacing: -0.02em; font-weight: 800">Curtiu?</span>
+      <span style="font-size: 14px; color: #a9c3d3">7 de 20. O preço aparece no resultado.</span>
+    </div>
+    <a href="Resultado.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none; padding: 12px 0">Pular</a>
+  </header>
+
+  <div style="position: relative; margin: 20px 16px 0; height: 560px">
+    <div aria-hidden="true" style="position: absolute; left: 18px; right: 18px; top: 14px; bottom: -12px; background: #0d4a6e; border-radius: 30px"></div>
+    <article style="position: absolute; inset: 0; border-radius: 30px; overflow: hidden; background: #3b7396">
+      <div data-picture-slot style="position: absolute; inset: 0; background: #3b7396; color: #e1edf4; font-size: 13px; display: flex; align-items: center; justify-content: center">Foto do imóvel</div>
+      <div style="position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 16px 18px; background: #ffffff; color: #003654; border-radius: 22px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; letter-spacing: -0.02em; font-weight: 800">Casa térrea, 3 quartos</span>
+          <span style="font-size: 15px; font-weight: 600; color: #3e5a6c">Rita Vieira</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <span style="padding: 6px 12px; background: #e6f0f6; border-radius: 999px; font-size: 13.5px; font-weight: 600">Piscina</span>
+          <span style="padding: 6px 12px; background: #e6f0f6; border-radius: 999px; font-size: 13.5px; font-weight: 600">Área gourmet</span>
+          <span style="padding: 6px 12px; background: #e6f0f6; border-radius: 999px; font-size: 13.5px; font-weight: 600">Quintal</span>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <div style="margin-top: 34px; display: flex; align-items: center; justify-content: center; gap: 24px">
+    <button type="button" aria-label="Passar" style="width: 68px; height: 68px; border-radius: 999px; background: #0d4a6e; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button type="button" aria-label="Amei, vale o dobro" style="width: 54px; height: 54px; border-radius: 999px; background: #ffffff; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="#005d92" stroke="#005d92" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+    </button>
+    <button type="button" aria-label="Curtir" style="width: 68px; height: 68px; border-radius: 999px; background: #94bf0b; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="#003654" stroke="#003654" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z"/></svg>
+    </button>
+  </div>
+  <p style="margin: 14px 20px 0; text-align: center; font-size: 14px; color: #a9c3d3">Arraste para o lado ou toque. A estrela vale o dobro.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

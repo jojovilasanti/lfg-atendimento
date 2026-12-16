@@ -70,8 +70,31 @@ function Passo({ tarefa, podeEditar, agir, ocupado }) {
 }
 
 // Etapa, próximos passos e histórico do cliente.
+// Lead de locação fechado: gestão gera o contrato (ou abre o que já foi gerado).
+function ContratoDoLead({ lead }) {
+  const { versao } = useSessao();
+  const { dados } = useCarregar(async () => exigir(await supabase.from("contratos").select("id, numero, situacao").eq("lead_id", lead.id).order("criado_em", { ascending: false }).limit(1)), [lead.id, versao]);
+  if (!dados) return null;
+  const c = dados[0];
+  return (
+    <div className="contrato-do-lead">
+      {c ? (
+        <>
+          <span className="pequeno">{c.numero ? `Contrato de locação nº ${c.numero}` : "Rascunho de contrato de locação"} · {c.situacao}</span>
+          <a className="botao secundario pequeno" href={`#contratos/${c.id}`}>Abrir contrato</a>
+        </>
+      ) : (
+        <>
+          <span className="pequeno">Negócio de locação fechado. Gere o contrato com os dados do lead.</span>
+          <a className="botao pequeno" href={`#contratos/novo?lead=${lead.id}`}>Gerar contrato</a>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Negociacao({ lead, podeEditar, nomes }) {
-  const { versao, recarregar } = useSessao();
+  const { versao, recarregar, souGestor } = useSessao();
   const etapas = useMudarEtapa();
   const [titulo, setTitulo] = useState("");
   const [vence, setVence] = useState(() => paraCampo(amanhaAs9()));
@@ -129,6 +152,7 @@ export function Negociacao({ lead, podeEditar, nomes }) {
       )}
       {lead.etapa === "perdido" && lead.motivo_perda && <p className="pequeno" style={{ margin: 0 }}><span className="mudo">Motivo:</span> {lead.motivo_perda}</p>}
       {lead.etapa === "fechado" && lead.valor_negocio != null && <p className="pequeno" style={{ margin: 0 }}><span className="mudo">Valor:</span> {reais(lead.valor_negocio)}</p>}
+      {lead.etapa === "fechado" && souGestor && lead.interesse !== "compra" && <ContratoDoLead lead={lead} />}
       <Erro mensagem={erro ?? etapas.erro ?? erroAoCarregar} />
 
       {!dados ? <Carregando /> : (

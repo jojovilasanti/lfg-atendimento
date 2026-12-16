@@ -35,7 +35,8 @@ export function valorDigitado(texto) {
 
 // Janela (popup) com "X" no canto. Fecha também com Esc e ao tocar fora dela.
 // `fecharBloqueado` impede fechar enquanto algo está rodando (ex.: preparando fotos).
-export function Janela({ titulo, aoFechar, children, fecharBloqueado = false }) {
+// `larga` ocupa quase a tela toda no computador e a tela inteira no celular.
+export function Janela({ titulo, aoFechar, children, fecharBloqueado = false, larga = false }) {
   const janela = useRef(null);
   const apertouFora = useRef(false);
   useEffect(() => {
@@ -47,7 +48,7 @@ export function Janela({ titulo, aoFechar, children, fecharBloqueado = false }) 
   return (
     <dialog
       ref={janela}
-      className="janela"
+      className={larga ? "janela janela-larga" : "janela"}
       aria-label={titulo}
       onCancel={(e) => (e.preventDefault(), fechar())}
       // Só fecha quando o toque começa e termina fora (no fundo escuro):

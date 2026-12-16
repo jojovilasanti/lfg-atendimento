@@ -38,8 +38,8 @@ export function ProximoDoRodizio({ ir }) {
   const nomes = new Map(dados.equipe.map((c) => [c.id, c.nome]));
   const proximo = dados.fila[0];
   const quem = proximo ? nomes.get(proximo.corretor_id)?.split(" ")[0] : "ninguém de plantão";
-  // O corretor não abre a fila: o cartão é só informativo.
-  if (eu.papel === "corretor") return <span className="seletor"><span className="rotulo">Próximo do rodízio</span>{quem}</span>;
+  // O corretor não abre a fila: mesmo destaque do gestor, mas só informativo.
+  if (eu.papel === "corretor") return <span className="seletor seletor-botao so-informativo" role="status"><span className="rotulo">Próximo do rodízio</span>{quem}</span>;
   return (
     <button type="button" className="seletor seletor-botao" onClick={() => ir("plantao")} title="Ver a fila do rodízio">
       <span className="rotulo">Próximo do rodízio</span>

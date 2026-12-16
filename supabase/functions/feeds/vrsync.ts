@@ -21,7 +21,7 @@ export type Ajuste = { imovel_codigo: string; cep: string | null; titulo: string
 
 const NOMES_DOS_TIPOS: Record<string, string> = {
   CASA: "Casa", APARTAMENTO: "Apartamento", TERRENO: "Terreno", CHACARA: "Chácara", COMERCIAL: "Imóvel comercial",
-  BARRACAO: "Barracão", GALPAO: "Galpão", "TWO STORY HOUSE": "Sobrado",
+  BARRACAO: "Barracão", GALPAO: "Galpão", "TWO STORY HOUSE": "Sobrado", "STUDIO OR KITCHENETTE": "Studio/Kitnet",
 };
 
 export function tipoVrsync(i: Imovel): string {
@@ -29,7 +29,7 @@ export function tipoVrsync(i: Imovel): string {
   const categoria = (i.categoria ?? "").toUpperCase();
   if (tipo === "APARTAMENTO") return "Residential / Apartment";
   if (tipo === "TWO STORY HOUSE" || (tipo === "CASA" && categoria === "SOBRADO")) return "Residential / Sobrado";
-  if (tipo === "CASA" && categoria === "KITNET") return "Residential / Kitnet";
+  if (tipo === "STUDIO OR KITCHENETTE" || (tipo === "CASA" && categoria === "KITNET")) return "Residential / Kitnet";
   if (tipo === "CASA") return "Residential / Home";
   if (tipo === "TERRENO") return "Residential / Land Lot";
   if (tipo === "CHACARA") return "Residential / Farm Ranch";

@@ -32,12 +32,17 @@ const EXTENSOES: Record<string, string> = {
   "text/csv": "csv",
 };
 
+// Tipo com que o arquivo fica no bucket. Fora da lista acima (ex.: HTML, SVG),
+// vira "download": abrir o link não mostra uma página feita pelo cliente
+// (auditoria de 01/12/2026, 12).
+export const tipoParaGuardar = (tipo: string) => (EXTENSOES[tipo] ? tipo : "application/octet-stream");
+
 export type MidiaGuardada = { caminho: string; tipo: string; bytes: Uint8Array<ArrayBuffer> };
 
 export async function guardarMidia(whatsapp: string, midiaId: string): Promise<MidiaGuardada> {
   const { bytes, tipo } = await baixarMidia(midiaId, LIMITE_BYTES);
   const caminho = `${whatsapp}/${midiaId}.${EXTENSOES[tipo] ?? "bin"}`;
-  exigir(await banco.storage.from("midias").upload(caminho, bytes, { contentType: tipo, upsert: true }), "guardar mídia");
+  exigir(await banco.storage.from("midias").upload(caminho, bytes, { contentType: tipoParaGuardar(tipo), upsert: true }), "guardar mídia");
   return { caminho, tipo, bytes };
 }
 
