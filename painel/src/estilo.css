@@ -2029,3 +2029,189 @@ body.sem-rolagem { overflow: hidden; }
   .tabela-quem-recebeu td.c-acoes { flex-direction: column; align-items: stretch; }
   .tabela-quem-recebeu .erro-envio { max-width: none; }
 }
+
+/* ---------- Instagram (central do marketing, só o gestor) ---------- */
+.ig-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.ig-cabeca-cartao { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ig-conta { display: flex; align-items: center; gap: 12px; }
+.ig-conta img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--limao); }
+.ig-permissoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ig-permissoes li { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 12px; align-items: start; font-size: var(--tam-pequeno); }
+.ig-permissoes .etiqueta { text-align: center; }
+.ig-permissoes code { overflow-wrap: anywhere; }
+.ig-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ig-passo { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--painel-2); }
+.ig-passo-marca { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--linha-forte); font-size: var(--tam-mini); font-weight: var(--peso-titulo); }
+.ig-passo.feito .ig-passo-marca { background: var(--limao); border-color: var(--limao); color: var(--limao-tinta); }
+.ig-passo summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ig-passo-texto { margin-top: 8px; color: var(--texto-2); line-height: var(--entrelinha); }
+.ig-fases { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--texto-2); }
+@media (max-width: 760px) {
+  .ig-grade { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Instagram: abas da Análise (marketing/) ---------- */
+/* Cores dos gráficos, conferidas no validador de contraste e daltonismo:
+   série 1 azul, série 2 limão, 3 neutra; q0–q4 = escala do mapa de calor. */
+:root {
+  --graf-1: #4C9FDB; --graf-2: #84AD00; --graf-3: #7D93A3;
+  --graf-tinta-1: #001A2B; --graf-tinta-escura: #001A2B;
+  --graf-q0: #1B5F8C; --graf-q1: #2A78AA; --graf-q2: #3D91C6; --graf-q3: #5BAADB; --graf-q4: #86C3EA;
+  --graf-tq0: #FFFFFF; --graf-tq1: #FFFFFF; --graf-tq2: #001A2B; --graf-tq3: #001A2B; --graf-tq4: #001A2B;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-tema="escuro"]) {
+    --graf-1: #005D92; --graf-2: #6F9300; --graf-3: #7A8C99;
+    --graf-tinta-1: #FFFFFF; --graf-tinta-escura: #0B2233;
+    --graf-q0: #8AB5DA; --graf-q1: #5A97C8; --graf-q2: #2C78B0; --graf-q3: #005D92; --graf-q4: #00375A;
+    --graf-tq0: #0B2233; --graf-tq1: #0B2233; --graf-tq2: #FFFFFF; --graf-tq3: #FFFFFF; --graf-tq4: #FFFFFF;
+  }
+}
+:root[data-tema="claro"] {
+  --graf-1: #005D92; --graf-2: #6F9300; --graf-3: #7A8C99;
+  --graf-tinta-1: #FFFFFF; --graf-tinta-escura: #0B2233;
+  --graf-q0: #8AB5DA; --graf-q1: #5A97C8; --graf-q2: #2C78B0; --graf-q3: #005D92; --graf-q4: #00375A;
+  --graf-tq0: #0B2233; --graf-tq1: #0B2233; --graf-tq2: #FFFFFF; --graf-tq3: #FFFFFF; --graf-tq4: #FFFFFF;
+}
+
+.ig-aba { display: flex; flex-direction: column; gap: 16px; animation: entra-lista 320ms var(--curva) both; }
+.ig-indicadores .indicador b { font-variant-numeric: normal; }
+.ig-grade-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ig-grade-2.sem-margem { gap: 12px 24px; }
+.ig-subtitulo { margin: -6px 0 12px; }
+.ig-nota { margin: 0; max-width: 90ch; }
+.ig-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ig-campo { display: block; }
+.ig-campo select { width: auto; min-height: 40px; padding: 7px 12px; font-size: var(--tam-pequeno); }
+.ig-busca { flex: 1 1 240px; max-width: 420px; }
+.ig-busca input { min-height: 40px; padding: 7px 12px; font-size: var(--tam-pequeno); }
+
+/* gráficos de colunas */
+.ig-grafico { position: relative; width: 100%; min-width: 0; }
+.ig-grafico svg { display: block; overflow: visible; touch-action: pan-y; }
+.ig-grafico svg:focus-visible { outline: 2px solid var(--limao); outline-offset: 4px; border-radius: 4px; }
+.ig-grade { stroke: var(--linha); stroke-width: 1; shape-rendering: crispEdges; }
+.ig-base { stroke: var(--linha-forte); stroke-width: 1; shape-rendering: crispEdges; }
+.ig-eixo { fill: var(--texto-3); font-size: 11px; font-family: var(--fonte-texto); font-variant-numeric: tabular-nums; }
+.ig-rotulo { fill: var(--texto-2); font-size: 11px; font-weight: 700; font-family: var(--fonte-texto); }
+.ig-coluna { fill: var(--graf-1); transition: opacity var(--rapido); }
+.ig-coluna.serie-2 { fill: var(--graf-2); }
+.ig-coluna.ativa { opacity: 0.72; }
+.ig-alvo { fill: transparent; cursor: crosshair; }
+.ig-dica { position: absolute; transform: translate(-50%, calc(-100% - 6px)); pointer-events: none; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; white-space: nowrap; font-size: var(--tam-mini); color: var(--texto-2); background: var(--painel); border: 1px solid var(--linha-forte); border-radius: var(--raio-mini); box-shadow: var(--sombra-2); }
+.ig-dica b { color: var(--texto-forte); font-size: var(--tam-pequeno); font-variant-numeric: tabular-nums; }
+.ig-dica small { color: var(--texto-3); }
+.ig-dica-linha { display: flex; align-items: center; gap: 6px; }
+.ig-chave-linha { display: inline-block; width: 12px; height: 2px; border-radius: 1px; background: var(--graf-1); }
+.ig-chave-linha.serie-2 { background: var(--graf-2); }
+.ig-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; font-size: var(--tam-mini); color: var(--texto-2); }
+.ig-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.ig-chave { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--graf-1); }
+.ig-chave.serie-2 { background: var(--graf-2); }
+.ig-chave.serie-3 { background: var(--graf-3); }
+.ig-tabela-grafico { margin-top: 10px; }
+.ig-tabela-grafico summary { cursor: pointer; color: var(--link); font-weight: var(--peso-forte); padding: 4px 0; width: fit-content; }
+.ig-tabela-grafico .tabela-caixa { margin-top: 8px; max-height: 320px; overflow: auto; }
+
+/* barras de desempenho por grupo */
+.ig-barras { --ref: 50%; }
+.ig-barras ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ig-barras li, .ig-barras-ref { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 12px; align-items: center; }
+.ig-barras li { position: relative; padding: 6px 4px; border-radius: var(--raio-mini); cursor: default; }
+.ig-barras li:hover, .ig-barras li:focus-visible { background: var(--hover); outline: none; }
+.ig-barras li:focus-visible { box-shadow: inset 0 0 0 2px var(--limao); }
+.ig-barras-nome { display: flex; flex-direction: column; min-width: 0; font-size: var(--tam-pequeno); line-height: 1.3; color: var(--texto); }
+.ig-barras-nome small { color: var(--texto-3); font-size: var(--tam-mini); }
+.ig-barras-trilho { position: relative; height: 16px; margin-right: 48px; }
+.ig-barras li .ig-barras-trilho::before { content: ""; position: absolute; left: var(--ref); top: -9px; bottom: -9px; border-left: 1.5px dashed var(--texto-3); z-index: 1; }
+.ig-barras-barra { position: absolute; left: 0; top: 0; bottom: 0; max-width: 100%; background: var(--graf-1); border-radius: 0 4px 4px 0; transition: width var(--medio) var(--curva); }
+.ig-barras li.pouca .ig-barras-barra { opacity: 0.38; }
+.ig-barras li.pouca .ig-barras-nome { color: var(--texto-2); }
+.ig-barras-trilho b { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); margin-left: 2px; padding: 0 4px; border-radius: 4px; background: var(--painel); font-size: var(--tam-mini); color: var(--texto-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ig-barras li:hover .ig-barras-trilho b, .ig-barras li:focus-visible .ig-barras-trilho b { background: transparent; }
+.ig-barras-ref { padding: 0 4px 2px; }
+.ig-barras-ref .ig-barras-trilho { height: 14px; }
+.ig-barras-ref em { position: absolute; left: var(--ref); transform: translateX(-50%); font-style: normal; font-size: 11px; color: var(--texto-3); white-space: nowrap; }
+.ig-dica-barra { left: 70%; top: 0; }
+
+/* mapa de calor */
+.ig-calor-caixa { overflow-x: auto; }
+.ig-calor { border-collapse: separate; border-spacing: 3px; width: 100%; min-width: 300px; table-layout: fixed; }
+.ig-calor th { padding: 2px 4px; border: 0; font-size: var(--tam-mini); font-weight: var(--peso-forte); color: var(--texto-2); text-transform: none; letter-spacing: 0; text-align: center; white-space: normal; }
+.ig-calor th small { display: block; font-weight: 400; color: var(--texto-3); }
+.ig-calor tbody th { text-align: left; width: 40px; }
+.ig-calor td { height: 38px; padding: 0; border: 0; border-radius: 4px; text-align: center; font-size: var(--tam-mini); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ig-calor td.q0, .ig-calor-legenda i.q0 { background: var(--graf-q0); color: var(--graf-tq0); }
+.ig-calor td.q1, .ig-calor-legenda i.q1 { background: var(--graf-q1); color: var(--graf-tq1); }
+.ig-calor td.q2, .ig-calor-legenda i.q2 { background: var(--graf-q2); color: var(--graf-tq2); }
+.ig-calor td.q3, .ig-calor-legenda i.q3 { background: var(--graf-q3); color: var(--graf-tq3); }
+.ig-calor td.q4, .ig-calor-legenda i.q4 { background: var(--graf-q4); color: var(--graf-tq4); }
+.ig-calor td.pouca, .ig-calor-legenda i.pouca { background: repeating-linear-gradient(45deg, var(--linha-forte) 0 2px, transparent 2px 7px); color: var(--texto-3); font-weight: 500; }
+.ig-calor td.vazia { background: var(--painel-2); }
+.ig-calor-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.ig-calor-legenda i { display: inline-block; width: 18px; height: 10px; border-radius: 2px; }
+.ig-calor-pouca { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+
+/* público */
+.ig-publico { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ig-publico li { display: grid; grid-template-columns: minmax(0, 44%) minmax(0, 1fr) 64px; gap: 10px; align-items: center; font-size: var(--tam-pequeno); }
+.ig-publico-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-publico-trilho { position: relative; height: 12px; }
+.ig-publico-trilho span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--graf-1); border-radius: 0 4px 4px 0; }
+.ig-publico b { text-align: right; font-size: var(--tam-mini); color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.ig-dividida { display: flex; gap: 2px; height: 28px; margin-bottom: 8px; }
+.ig-dividida span { display: flex; align-items: center; min-width: 0; padding: 0 8px; border-radius: 4px; font-size: var(--tam-mini); font-weight: 700; overflow: hidden; }
+.ig-dividida .serie-1 { background: var(--graf-1); color: var(--graf-tinta-1); }
+.ig-dividida .serie-2 { background: var(--graf-2); color: var(--graf-tinta-escura); }
+.ig-dividida .serie-3 { background: var(--graf-3); color: var(--graf-tinta-escura); }
+.ig-subtitulo-secao { margin: 20px 0 8px; font-size: var(--tam-pequeno); }
+.ig-alerta-suave { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--atencao); border-radius: var(--raio-mini); background: var(--atencao-fundo); color: var(--texto); }
+
+/* posts */
+.ig-miniatura { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: var(--raio-mini); background: var(--painel-2); }
+.ig-miniatura.vazia { display: grid; place-items: center; font-size: 12px; color: var(--texto-3); }
+.ig-post-linha { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ig-post-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ig-abertura { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--tam-pequeno); line-height: 1.35; color: var(--texto); }
+.ig-tabela-posts td:first-child { min-width: 240px; max-width: 420px; }
+.ig-tabela-posts th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+.ig-tabela-posts th, .ig-tabela-posts td { padding-left: 10px; padding-right: 10px; }
+.ig-tabela-posts td:last-child { white-space: nowrap; }
+.ig-tabela-posts th:not(:first-child):not(:last-child), .ig-num { text-align: right; }
+.ig-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ig-indice small { margin-left: 2px; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.ig-lista-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ig-post-cartao { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 10px 8px 8px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--painel-2); transition: border-color var(--rapido), background var(--rapido); }
+.ig-post-cartao:hover { border-color: var(--linha-forte); background: var(--hover); }
+.ig-post-cartao:focus-visible { outline: 2px solid var(--limao); outline-offset: 2px; }
+.ig-post-cartao .ig-miniatura { width: 64px; height: 64px; }
+.ig-destaques h4, .ig-detalhe h4 { margin: 0 0 6px; font-size: var(--tam-pequeno); }
+.ig-destaques ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--tam-pequeno); }
+.ig-tabela-formatos th:not(:first-child) { text-align: right; }
+.ig-detalhe { display: flex; flex-direction: column; gap: 14px; }
+.ig-detalhe-topo { display: flex; align-items: flex-start; gap: 14px; }
+.ig-detalhe-topo .ig-miniatura { width: 96px; height: 96px; }
+.ig-detalhe-metricas { grid-template-columns: repeat(2, auto minmax(0, 1fr)); }
+.ig-detalhe-classe .etiquetas-emp { list-style: none; margin: 0; padding: 0; }
+.ig-detalhe-classe .etiqueta { text-transform: none; letter-spacing: 0; }
+.ig-formato-nome { white-space: nowrap; }
+.ig-legenda-inteira summary { cursor: pointer; color: var(--link); font-weight: var(--peso-forte); }
+.ig-legenda-inteira p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .ig-grade-2 { grid-template-columns: minmax(0, 1fr); }
+  .ig-barras li, .ig-barras-ref { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .ig-barras-ref > span:first-child { display: none; }
+  .ig-tabela-posts td:first-child { min-width: 0; max-width: none; }
+  .ig-tabela-posts .ig-num { text-align: right; }
+  .ig-publico li { grid-template-columns: minmax(0, 40%) minmax(0, 1fr) 56px; }
+  .ig-detalhe-metricas { grid-template-columns: auto minmax(0, 1fr); }
+  .ig-filtros .segmento { max-width: 100%; }
+  .ig-calor { border-spacing: 2px; }
+  .ig-calor thead th { padding: 2px 0; font-size: 11px; }
+  .ig-calor tbody th { width: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ig-aba { animation: none; }
+  .ig-barras-barra, .ig-coluna { transition: none; }
+}

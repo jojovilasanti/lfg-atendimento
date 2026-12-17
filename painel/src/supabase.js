@@ -24,6 +24,8 @@ export const chamarGoogle = (acao, dados = {}) => chamarFuncao("google-agenda", 
 // PDFs gerados pelo sistema e guardados na ficha do contrato (função "documentos").
 export const chamarDocumentos = (acao, dados = {}) => chamarFuncao("documentos", acao, dados);
 export const chamarNfse = (acao, dados = {}) => chamarFuncao("nfse", acao, dados);
+// Central do Instagram (função "marketing"), só o gestor.
+export const chamarMarketing = (acao, dados = {}) => chamarFuncao("marketing", acao, dados);
 
 async function chamarFuncao(funcao, acao, dados) {
   const { data, error } = await supabase.functions.invoke(funcao, { body: { acao, ...dados } });

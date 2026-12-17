@@ -35,8 +35,9 @@ const carregadores = {
   Portais: () => import("./paginas/Portais.jsx"),
   NaoClientes: () => import("./paginas/NaoClientes.jsx"),
   Site: () => import("./paginas/Site.jsx"),
+  Instagram: () => import("./paginas/Instagram.jsx"),
 };
-const [Agenda, Bolsao, Configuracoes, Imoveis, Leads, Locacao, Contratos, Reajustes, Lancamentos, Cobrancas, Financeiro, Repasses, Rescisoes, Relatorios, Vistorias, Pessoas, Administrados, Plantao, Disparos, Comunicados, Empreendimentos, Portais, NaoClientes, Site] = Object.values(carregadores).map((c) => lazy(c));
+const [Agenda, Bolsao, Configuracoes, Imoveis, Leads, Locacao, Contratos, Reajustes, Lancamentos, Cobrancas, Financeiro, Repasses, Rescisoes, Relatorios, Vistorias, Pessoas, Administrados, Plantao, Disparos, Comunicados, Empreendimentos, Portais, NaoClientes, Site, Instagram] = Object.values(carregadores).map((c) => lazy(c));
 
 // Depois que o painel abre, baixa em segundo plano as telas mais usadas do perfil.
 function adiantarTelas(papel) {
@@ -56,6 +57,7 @@ const MENU = [
   ["imoveis", "Imóveis", "Estoque e cadastro", <g key="m"><path d="M4 21V9l8-6 8 6v12" /><path d="M9 21v-6h6v6" /></g>, "Imóveis"],
   ["portais", "Portais", "Feeds para ZAP, Viva Real e OLX", <g key="o"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4M7 9l3 3-3 3" /></g>, "Portais"],
   ["site", "Site", "Aparência e textos do site", <g key="s"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z" /></g>, "Site"],
+  ["instagram", "Instagram", "Análise, conteúdo e atendimento", <g key="ig"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></g>, "Instagram"],
   ["empreendimentos", "Empreendimentos", "Lançamentos no site", <g key="e"><path d="M3 21h18M5 21V8l5-3v16M10 21V5l9 4v12" /><path d="M13 12h3M13 16h3" /></g>, "Lançamentos"],
   ["disparos", "Disparos", "Mensagens em massa", <g key="d"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12" /></g>, "Disparos"],
   ["comunicados", "Comunicados", "Avisos aos inquilinos", <g key="ci"><path d="M4 5h16v11H8l-4 4z" /><path d="M8 9h8M8 12h5" /></g>, "Comunicados"],
@@ -81,7 +83,7 @@ const GRUPOS = [
   ["Atendimento", ["inicio", "leads", "bolsao", "naoclientes", "plantao", "agenda"]],
   ["Estoque", ["imoveis", "portais"]],
   ["Locação", ["locacao", "contratos", "reajustes", "lancamentos", "cobrancas", "repasses", "rescisoes", "vistorias", "financeiro", "relatorios", "pessoas", "administrados"]],
-  ["Marketing", ["site", "empreendimentos", "disparos", "comunicados"]],
+  ["Marketing", ["site", "instagram", "empreendimentos", "disparos", "comunicados"]],
   ["Ajustes", ["perfil", "configuracoes"]],
 ];
 const grupoDa = (id) => GRUPOS.find(([, ids]) => ids.includes(id))?.[0] ?? null;
@@ -118,7 +120,7 @@ function useGruposAbertos(vista) {
 }
 const SETA_GRUPO = <svg className="seta-grupo" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
 
-const NO_MAIS = new Set(["locacao", "contratos", "reajustes", "lancamentos", "cobrancas", "repasses", "rescisoes", "vistorias", "financeiro", "relatorios", "pessoas", "administrados", "naoclientes", "portais", "site", "empreendimentos", "disparos", "comunicados", "configuracoes"]);
+const NO_MAIS = new Set(["locacao", "contratos", "reajustes", "lancamentos", "cobrancas", "repasses", "rescisoes", "vistorias", "financeiro", "relatorios", "pessoas", "administrados", "naoclientes", "portais", "site", "instagram", "empreendimentos", "disparos", "comunicados", "configuracoes"]);
 // No celular: a Agenda fica na barra de todos; vão para "Mais" o Perfil do
 // corretor e, no gestor, o Plantão.
 const noMais = (id, papel) => NO_MAIS.has(id) || (id === "plantao" && papel === "gestor") || (id === "bolsao" && papel === "administrativo") || (id === "perfil" && papel === "corretor");
@@ -128,7 +130,7 @@ const ICONE_MAIS = <g><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r
 // tela que não é do seu perfil, até pelo endereço direto, volta para o Início.
 // O banco e as funções recusam o resto (perfil_administrativo_regras).
 const SO_GESTAO = new Set(["configuracoes", "empreendimentos", "naoclientes", "locacao", "contratos", "reajustes", "lancamentos", "cobrancas", "repasses", "rescisoes", "vistorias", "financeiro", "relatorios", "pessoas", "administrados"]);
-const SO_GESTOR_PLENO = new Set(["site", "disparos", "comunicados", "portais"]);
+const SO_GESTOR_PLENO = new Set(["site", "instagram", "disparos", "comunicados", "portais"]);
 // O administrativo não acompanha atendimentos nem o rodízio (o banco também
 // recusa: perfil_administrativo_restrito).
 const FORA_DO_ADMINISTRATIVO = new Set(["leads", "bolsao", "naoclientes", "plantao"]);
@@ -287,6 +289,7 @@ export default function App() {
     imoveis: <Imoveis imovelAberto={endereco.imovelAberto} acao={endereco.acao} ir={ir} />,
     configuracoes: gestor ? <Configuracoes /> : null,
     site: eu.papel === "gestor" ? <Site /> : null,
+    instagram: eu.papel === "gestor" ? <Instagram /> : null,
     empreendimentos: gestor ? <Empreendimentos /> : null,
     naoclientes: gestor ? <NaoClientes /> : null,
     disparos: eu.papel === "gestor" ? <Disparos /> : null,
