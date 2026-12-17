@@ -16,6 +16,8 @@ export function definirFuso(fuso) {
   }
 }
 
+export const fusoAtual = () => FUSO.timeZone;
+
 export const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-BR", { ...FUSO, hour: "2-digit", minute: "2-digit" }) : "—");
 export const dataHora = (iso) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { ...FUSO, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
